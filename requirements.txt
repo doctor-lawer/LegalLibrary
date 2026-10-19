@@ -2,3 +2,4 @@ PyMuPDF
 Pillow
 arabic-reshaper
 python-bidi
+pytesseract
