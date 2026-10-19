@@ -30,13 +30,17 @@ class App:
   self.db.executescript("""CREATE TABLE IF NOT EXISTS books(id INTEGER PRIMARY KEY,title TEXT,author TEXT,publisher TEXT,branch TEXT,path TEXT UNIQUE,pages INTEGER);
   CREATE TABLE IF NOT EXISTS pages(id INTEGER PRIMARY KEY,book_id INTEGER,page_no INTEGER,text TEXT,UNIQUE(book_id,page_no));"""); self.db.commit()
   self.q=queue.Queue(); self.data={}; self.doc=None; self.path=None; self.page_no=1; self.photo=None; self.zoom=1.1
+  self.theme_mode="light"
   st=ttk.Style()
   try: st.theme_use("clam")
   except: pass
-  st.configure("Treeview",rowheight=28)
-  top=ttk.Frame(root,padding=10); top.pack(fill="x")
-  ttk.Label(top,text=disp(NAME),font=("Arial",17,"bold")).pack(side="right")
-  ttk.Label(top,text=disp("بحث عربي وإنجليزي • يعمل محليًا دون إنترنت")).pack(side="left")
+  self.style=st
+  self.apply_theme()
+  top=ttk.Frame(root,padding=12,style="Header.TFrame"); top.pack(fill="x")
+  ttk.Label(top,text=disp(NAME),font=("Arial",18,"bold"),style="Header.TLabel").pack(side="right")
+  ttk.Label(top,text=disp("بحث عربي وإنجليزي • يعمل محليًا دون إنترنت"),style="HeaderSub.TLabel").pack(side="left",padx=8)
+  self.theme_button=ttk.Button(top,text=disp("☾ الوضع الداكن"),command=self.toggle_theme,style="Gold.TButton")
+  self.theme_button.pack(side="left",padx=8)
   bar=ttk.Frame(root,padding=(10,0,10,7)); bar.pack(fill="x")
   ttk.Button(bar,text=disp("＋ إضافة PDF أو مجموعة كتب"),command=self.add).pack(side="right",padx=4)
   ttk.Button(bar,text=disp("فتح مجلد المكتبة"),command=self.openfolder).pack(side="left",padx=4)
@@ -67,7 +71,7 @@ class App:
   ttk.Button(nav,text=disp("＋ تكبير"),command=lambda:self.zoom_by(.15)).pack(side="left",padx=2)
   self.pinfo=ttk.Label(nav,text=disp("اختر كتابًا من الفهرس")); self.pinfo.pack(side="right",padx=8)
   view=ttk.Frame(self.readtab); view.pack(fill="both",expand=True)
-  self.canvas=tk.Canvas(view,bg="#777",highlightthickness=0); vs=ttk.Scrollbar(view,orient="vertical",command=self.canvas.yview); hs=ttk.Scrollbar(view,orient="horizontal",command=self.canvas.xview)
+  self.canvas=tk.Canvas(view,bg="#DDE2E8",highlightthickness=0); vs=ttk.Scrollbar(view,orient="vertical",command=self.canvas.yview); hs=ttk.Scrollbar(view,orient="horizontal",command=self.canvas.xview)
   self.canvas.configure(yscrollcommand=vs.set,xscrollcommand=hs.set)
   self.canvas.grid(row=0,column=0,sticky="nsew"); vs.grid(row=0,column=1,sticky="ns"); hs.grid(row=1,column=0,sticky="ew")
   view.rowconfigure(0,weight=1); view.columnconfigure(0,weight=1)
@@ -78,8 +82,52 @@ class App:
   self.results.pack(fill="both",expand=True); self.results.bind("<<TreeviewSelect>>",lambda _:self.snippet()); self.results.bind("<Double-1>",lambda _:self.open_result())
   self.snip=tk.Text(self.restab,height=5,wrap="word",font=("Arial",11),state="disabled"); self.snip.pack(fill="x",pady=6)
   ttk.Button(self.restab,text=disp("نسخ المقتطف"),command=self.copy_snippet).pack(anchor="e")
-  self.status=tk.StringVar(value=disp("جاهز. أضف ملفات PDF لبدء الفهرسة.")); ttk.Label(root,textvariable=self.status,anchor="e",padding=7).pack(fill="x")
+  self.status=tk.StringVar(value=disp("جاهز. أضف ملفات PDF لبدء الفهرسة.")); ttk.Label(root,textvariable=self.status,anchor="e",padding=7,style="Status.TLabel").pack(fill="x")
+  self.apply_theme()
   self.refresh(); root.after(150,self.poll)
+ def apply_theme(self):
+  """Apply a restrained navy-and-gold palette in light or dark mode."""
+  dark = getattr(self, "theme_mode", "light") == "dark"
+  if dark:
+   c = {"bg":"#172233", "panel":"#202E42", "field":"#111B29", "fg":"#F1F3F6", "muted":"#B9C3D0", "gold":"#D6B46A", "gold_active":"#E5C982", "select":"#344963", "canvas":"#101722", "border":"#3A4A60"}
+  else:
+   c = {"bg":"#F4F6F9", "panel":"#FFFFFF", "field":"#FFFFFF", "fg":"#1E2D43", "muted":"#657286", "gold":"#B18A3B", "gold_active":"#D0AC5B", "select":"#E9DFC8", "canvas":"#DDE2E8", "border":"#D6DCE5"}
+  self.colors = c
+  self.root.configure(bg=c["bg"])
+  st = getattr(self, "style", ttk.Style())
+  st.configure(".", background=c["bg"], foreground=c["fg"], font=("Arial", 10))
+  st.configure("TFrame", background=c["bg"])
+  st.configure("Header.TFrame", background="#14263D")
+  st.configure("Header.TLabel", background="#14263D", foreground="#E4C477", font=("Arial", 18, "bold"))
+  st.configure("HeaderSub.TLabel", background="#14263D", foreground="#E5EAF0", font=("Arial", 10))
+  st.configure("TLabel", background=c["bg"], foreground=c["fg"])
+  st.configure("Status.TLabel", background=c["panel"], foreground=c["muted"])
+  st.configure("TLabelframe", background=c["bg"], foreground=c["gold"], bordercolor=c["border"])
+  st.configure("TLabelframe.Label", background=c["bg"], foreground=c["gold"], font=("Arial", 10, "bold"))
+  st.configure("TButton", background=c["panel"], foreground=c["fg"], bordercolor=c["border"], padding=(10, 6))
+  st.map("TButton", background=[("active", c["select"])], foreground=[("disabled", c["muted"])])
+  st.configure("Gold.TButton", background=c["gold"], foreground="#14263D", bordercolor=c["gold"], padding=(10, 6), font=("Arial", 10, "bold"))
+  st.map("Gold.TButton", background=[("active", c["gold_active"])], foreground=[("active", "#14263D")])
+  st.configure("TEntry", fieldbackground=c["field"], foreground=c["fg"], insertcolor=c["fg"], bordercolor=c["border"], padding=5)
+  st.configure("TCombobox", fieldbackground=c["field"], background=c["panel"], foreground=c["fg"], arrowcolor=c["gold"], bordercolor=c["border"], padding=4)
+  st.map("TCombobox", fieldbackground=[("readonly", c["field"])], foreground=[("readonly", c["fg"])], selectbackground=[("readonly", c["select"])], selectforeground=[("readonly", c["fg"])])
+  st.configure("Treeview", rowheight=30, background=c["panel"], fieldbackground=c["panel"], foreground=c["fg"], bordercolor=c["border"], lightcolor=c["border"], darkcolor=c["border"], font=("Arial", 10))
+  st.configure("Treeview.Heading", background="#203650", foreground="#E4C477", relief="flat", font=("Arial", 10, "bold"), padding=7)
+  st.map("Treeview", background=[("selected", c["select"])], foreground=[("selected", c["fg"])])
+  st.configure("TNotebook", background=c["bg"], bordercolor=c["border"])
+  st.configure("TNotebook.Tab", background=c["panel"], foreground=c["fg"], padding=(14, 8))
+  st.map("TNotebook.Tab", background=[("selected", c["gold"])], foreground=[("selected", "#14263D")])
+  if hasattr(self, "canvas"):
+   self.canvas.configure(bg=c["canvas"])
+  if hasattr(self, "snip"):
+   self.snip.configure(bg=c["field"], fg=c["fg"], insertbackground=c["fg"], selectbackground=c["select"], relief="flat", highlightthickness=1, highlightbackground=c["border"])
+  if hasattr(self, "theme_button"):
+   self.theme_button.configure(text=disp("☀ الوضع الفاتح" if dark else "☾ الوضع الداكن"))
+
+ def toggle_theme(self):
+  self.theme_mode = "dark" if self.theme_mode == "light" else "light"
+  self.apply_theme()
+
  def poll(self):
   try:
    while True:
