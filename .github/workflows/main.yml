@@ -3,9 +3,7 @@ name: Build LegalLibrary
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-      - master
+    branches: [main, master]
     paths:
       - 'app.py'
       - 'requirements.txt'
@@ -18,53 +16,59 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 45
-
     steps:
-      - name: Download repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-          cache: 'pip'
+          cache: pip
           cache-dependency-path: requirements.txt
 
-      - name: Install project dependencies
+      - name: Install Python dependencies
+        shell: powershell
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install --upgrade pyinstaller
 
-      - name: Install Tesseract OCR
+      - name: Install and prepare Tesseract with Arabic and English
         shell: powershell
         run: |
           choco install tesseract --yes --no-progress
           $sourceDir = 'C:\Program Files\Tesseract-OCR'
-          if (!(Test-Path "$sourceDir\tesseract.exe")) {
-            throw "Tesseract executable was not found at $sourceDir"
-          }
-          New-Item -ItemType Directory -Force -Path 'Tesseract-OCR' | Out-Null
-          Copy-Item -Path "$sourceDir\*" -Destination 'Tesseract-OCR' -Recurse -Force
+          if (!(Test-Path "$sourceDir\tesseract.exe")) { throw "Tesseract executable not found: $sourceDir" }
           New-Item -ItemType Directory -Force -Path 'Tesseract-OCR\tessdata' | Out-Null
+          Copy-Item "$sourceDir\tesseract.exe" 'Tesseract-OCR\tesseract.exe' -Force
+          if (Test-Path "$sourceDir\*.dll") { Copy-Item "$sourceDir\*.dll" 'Tesseract-OCR' -Force }
+          if (Test-Path "$sourceDir\tessdata\*") { Copy-Item "$sourceDir\tessdata\*" 'Tesseract-OCR\tessdata' -Recurse -Force }
           Invoke-WebRequest -Uri 'https://github.com/tesseract-ocr/tessdata_fast/raw/main/ara.traineddata' -OutFile 'Tesseract-OCR\tessdata\ara.traineddata'
           if (!(Test-Path 'Tesseract-OCR\tessdata\eng.traineddata')) {
             Invoke-WebRequest -Uri 'https://github.com/tesseract-ocr/tessdata_fast/raw/main/eng.traineddata' -OutFile 'Tesseract-OCR\tessdata\eng.traineddata'
           }
-          if (!(Test-Path 'Tesseract-OCR\tessdata\ara.traineddata')) { throw 'Arabic OCR language data download failed.' }
+          foreach ($f in @('Tesseract-OCR\tessdata\ara.traineddata','Tesseract-OCR\tessdata\eng.traineddata')) {
+            if (!(Test-Path $f) -or (Get-Item $f).Length -lt 100000) { throw "Missing or invalid OCR language data: $f" }
+          }
+          $env:TESSDATA_PREFIX = (Resolve-Path 'Tesseract-OCR\tessdata').Path
+          & (Resolve-Path 'Tesseract-OCR\tesseract.exe').Path --list-langs
+          if ($LASTEXITCODE -ne 0) { throw 'Tesseract could not load its language files.' }
 
       - name: Build Windows executable
-        run: >-
-          pyinstaller --noconfirm --clean --onefile --windowed
-          --name LegalLibrary
-          --collect-all pymupdf
-          --collect-all fitz
-          --collect-all PIL
-          --collect-all pytesseract
-          --collect-all arabic_reshaper
-          --collect-all bidi
-          --add-data "Tesseract-OCR;Tesseract-OCR"
-          app.py
+        shell: powershell
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed `
+            --name LegalLibrary `
+            --collect-all pymupdf `
+            --collect-all fitz `
+            --collect-all PIL `
+            --collect-all pytesseract `
+            --collect-all arabic_reshaper `
+            --collect-all bidi `
+            --add-data "Tesseract-OCR;Tesseract-OCR" `
+            app.py
+          if ($LASTEXITCODE -ne 0) { throw 'PyInstaller build failed.' }
 
       - name: Upload executable
         uses: actions/upload-artifact@v4
