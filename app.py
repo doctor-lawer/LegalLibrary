@@ -28,9 +28,16 @@ class App:
   self.db=sqlite3.connect(DB,check_same_thread=False)
   self.db.execute("PRAGMA journal_mode=WAL")
   self.db.executescript("""CREATE TABLE IF NOT EXISTS books(id INTEGER PRIMARY KEY,title TEXT,author TEXT,publisher TEXT,branch TEXT,path TEXT UNIQUE,pages INTEGER);
-  CREATE TABLE IF NOT EXISTS pages(id INTEGER PRIMARY KEY,book_id INTEGER,page_no INTEGER,text TEXT,UNIQUE(book_id,page_no));"""); self.db.commit()
+  CREATE TABLE IF NOT EXISTS pages(id INTEGER PRIMARY KEY,book_id INTEGER,page_no INTEGER,text TEXT,UNIQUE(book_id,page_no));
+  CREATE TABLE IF NOT EXISTS branches(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);"""); self.db.commit()
+  # Keep all existing branch labels and books; add labels to the branch registry.
+  with self.db:
+   for branch_name, in self.db.execute("SELECT DISTINCT branch FROM books WHERE branch IS NOT NULL AND TRIM(branch)<>''").fetchall():
+    self.db.execute("INSERT OR IGNORE INTO branches(name) VALUES(?)", (branch_name,))
+   for branch_name in BRANCHES:
+    self.db.execute("INSERT OR IGNORE INTO branches(name) VALUES(?)", (branch_name,))
   self.q=queue.Queue(); self.data={}; self.doc=None; self.path=None; self.page_no=1; self.photo=None; self.zoom=1.1
-  self.theme_mode="light"
+  self.theme_mode="dark"
   st=ttk.Style()
   try: st.theme_use("clam")
   except: pass
@@ -42,7 +49,8 @@ class App:
   self.theme_button=ttk.Button(top,text=disp("☾ الوضع الداكن"),command=self.toggle_theme,style="Gold.TButton")
   self.theme_button.pack(side="left",padx=8)
   bar=ttk.Frame(root,padding=(10,0,10,7)); bar.pack(fill="x")
-  ttk.Button(bar,text=disp("＋ إضافة PDF أو مجموعة كتب"),command=self.add).pack(side="right",padx=4)
+  ttk.Button(bar,text=disp("＋ إضافة PDF أو مجموعة كتب"),command=self.add,style="Gold.TButton").pack(side="right",padx=4)
+  ttk.Button(bar,text=disp("إدارة الفروع القانونية"),command=self.manage_branches).pack(side="right",padx=4)
   ttk.Button(bar,text=disp("فتح مجلد المكتبة"),command=self.openfolder).pack(side="left",padx=4)
   ttk.Button(bar,text=disp("نسخ قاعدة البيانات"),command=self.backup).pack(side="left",padx=4)
   sr=ttk.LabelFrame(root,text=disp("البحث في نصوص الكتب"),padding=8); sr.pack(fill="x",padx=10,pady=(0,6))
@@ -50,7 +58,7 @@ class App:
   ttk.Button(sr,text=disp("بحث"),command=self.search).pack(side="right")
   ttk.Label(sr,text=disp("الفرع:")).pack(side="right",padx=5)
   self.branch=tk.StringVar(value="كل الفروع")
-  self.bc=ttk.Combobox(sr,textvariable=self.branch,state="readonly",width=18,values=["كل الفروع"]+BRANCHES); self.bc.pack(side="right")
+  self.bc=ttk.Combobox(sr,textvariable=self.branch,state="readonly",width=18,values=["كل الفروع"]+self.branch_names()); self.bc.pack(side="right")
   pan=ttk.Panedwindow(root,orient="horizontal"); pan.pack(fill="both",expand=True,padx=10,pady=4)
   lf=ttk.Frame(pan,padding=4); rf=ttk.Frame(pan,padding=4); pan.add(lf,weight=1); pan.add(rf,weight=4)
   ttk.Label(lf,text=disp("فهرس الكتب")).pack(anchor="e")
@@ -141,7 +149,8 @@ class App:
   if not paths:return
   w=tk.Toplevel(self.root); w.title(disp("تصنيف الكتب")); w.transient(self.root); w.grab_set()
   ttk.Label(w,text=disp("اختر الفرع القانوني للملفات المحددة:")).pack(padx=15,pady=10)
-  v=tk.StringVar(value="مدني"); ttk.Combobox(w,textvariable=v,state="readonly",values=BRANCHES).pack(padx=15)
+  branches=self.branch_names()
+  v=tk.StringVar(value=branches[0] if branches else "أخرى"); ttk.Combobox(w,textvariable=v,state="readonly",values=branches).pack(padx=15)
   res=[]
   def go(): res.append(v.get()); w.destroy()
   ttk.Button(w,text=disp("متابعة"),command=go).pack(pady=12); self.root.wait_window(w)
@@ -166,8 +175,89 @@ class App:
   for x in self.books.get_children():self.books.delete(x)
   for bid,title,branch,pages in self.db.execute("SELECT id,title,branch,pages FROM books ORDER BY title COLLATE NOCASE").fetchall():
    self.books.insert("","end",iid=str(bid),text=disp(title),values=(disp(branch or ""),pages))
-  branches=sorted(set(x[0] for x in self.db.execute("SELECT DISTINCT branch FROM books").fetchall() if x[0]))
+  branches=self.branch_names()
   self.bc["values"]=["كل الفروع"]+branches
+  if self.branch.get() not in self.bc["values"]: self.branch.set("كل الفروع")
+ def branch_names(self):
+  return [row[0] for row in self.db.execute("SELECT name FROM branches ORDER BY name COLLATE NOCASE").fetchall()]
+ def manage_branches(self):
+  win=tk.Toplevel(self.root); win.title(disp("إدارة الفروع القانونية")); win.transient(self.root); win.grab_set(); win.geometry("470x430"); win.minsize(420,360)
+  ttk.Label(win,text=disp("أضف فرعًا بالاسم الذي تختاره، أو أعد تسمية فرع موجودًا."),wraplength=420).pack(padx=12,pady=(12,8),anchor="e")
+  frame=ttk.Frame(win,padding=10); frame.pack(fill="both",expand=True)
+  lb=tk.Listbox(frame,height=12,font=("Arial",11),selectmode="browse",exportselection=False)
+  sb=ttk.Scrollbar(frame,orient="vertical",command=lb.yview); lb.configure(yscrollcommand=sb.set)
+  lb.pack(side="left",fill="both",expand=True); sb.pack(side="left",fill="y")
+  side=ttk.Frame(frame,padding=(10,0,0,0)); side.pack(side="right",fill="y")
+  name=tk.StringVar(); ttk.Label(side,text=disp("اسم الفرع")).pack(anchor="e")
+  entry=ttk.Entry(side,textvariable=name,justify="right",width=23); entry.pack(pady=(4,10))
+  def refresh_list(select_name=None):
+   lb.delete(0,"end")
+   names=self.branch_names()
+   for n in names: lb.insert("end",disp(n))
+   if select_name in names:
+    idx=names.index(select_name); lb.selection_set(idx); lb.see(idx); name.set(select_name)
+   elif names: lb.selection_set(0); name.set(names[0])
+   else: name.set("")
+  def selected_name():
+   sel=lb.curselection()
+   if not sel:return None
+   names=self.branch_names()
+   return names[sel[0]] if sel[0]<len(names) else None
+  def on_select(_=None):
+   val=selected_name()
+   if val is not None:name.set(val)
+  lb.bind("<<ListboxSelect>>",on_select)
+  def add_branch():
+   val=tidy(name.get())
+   if not val: messagebox.showwarning(NAME,disp("اكتب اسم الفرع أولًا."),parent=win); return
+   try:
+    with self.db:self.db.execute("INSERT INTO branches(name) VALUES(?)",(val,))
+   except sqlite3.IntegrityError:
+    messagebox.showwarning(NAME,disp("هذا الفرع موجود بالفعل."),parent=win); return
+   refresh_list(val); self.refresh()
+  def rename_branch():
+   old=selected_name(); new=tidy(name.get())
+   if not old: messagebox.showwarning(NAME,disp("اختر فرعًا من القائمة."),parent=win); return
+   if not new: messagebox.showwarning(NAME,disp("اكتب الاسم الجديد."),parent=win); return
+   if new!=old:
+    try:
+     with self.db:
+      self.db.execute("UPDATE branches SET name=? WHERE name=?",(new,old))
+      self.db.execute("UPDATE books SET branch=? WHERE branch=?",(new,old))
+    except sqlite3.IntegrityError:
+     messagebox.showwarning(NAME,disp("يوجد فرع آخر بهذا الاسم بالفعل."),parent=win); return
+   refresh_list(new); self.refresh()
+  def delete_branch():
+   old=selected_name()
+   if not old: messagebox.showwarning(NAME,disp("اختر فرعًا من القائمة."),parent=win); return
+   if len(self.branch_names()) <= 1:
+    messagebox.showwarning(NAME,disp("لا يمكن حذف آخر فرع. أضف فرعًا آخر أولًا."),parent=win); return
+   count=self.db.execute("SELECT COUNT(*) FROM books WHERE branch=?",(old,)).fetchone()[0]
+   if count:
+    others=[x for x in self.branch_names() if x!=old]
+    if not others: messagebox.showwarning(NAME,disp("لا يمكن حذف آخر فرع؛ أضف فرعًا آخر أولًا."),parent=win); return
+    move=tk.Toplevel(win); move.title(disp("نقل الكتب قبل الحذف")); move.transient(win); move.grab_set()
+    ttk.Label(move,text=disp(f"يوجد {count} كتابًا في هذا الفرع. اختر الفرع الذي ستُنقل إليه الكتب:")).pack(padx=12,pady=12)
+    target=tk.StringVar(value=others[0]); ttk.Combobox(move,textvariable=target,state="readonly",values=others,width=28).pack(padx=12)
+    chosen=[]
+    def confirm_move(): chosen.append(target.get()); move.destroy()
+    ttk.Button(move,text=disp("نقل الكتب وحذف الفرع"),command=confirm_move,style="Gold.TButton").pack(pady=12)
+    self.root.wait_window(move)
+    if not chosen:return
+    with self.db:
+     self.db.execute("UPDATE books SET branch=? WHERE branch=?",(chosen[0],old))
+     self.db.execute("DELETE FROM branches WHERE name=?",(old,))
+    refresh_list(chosen[0])
+   else:
+    if not messagebox.askyesno(NAME,disp(f"حذف الفرع «{old}»؟ لا توجد كتب مرتبطة به."),parent=win):return
+    with self.db:self.db.execute("DELETE FROM branches WHERE name=?",(old,))
+    refresh_list()
+   self.refresh()
+  ttk.Button(side,text=disp("إضافة فرع"),command=add_branch,style="Gold.TButton").pack(fill="x",pady=3)
+  ttk.Button(side,text=disp("إعادة تسمية"),command=rename_branch).pack(fill="x",pady=3)
+  ttk.Button(side,text=disp("حذف الفرع"),command=delete_branch).pack(fill="x",pady=3)
+  ttk.Button(win,text=disp("إغلاق"),command=win.destroy).pack(pady=(0,12))
+  refresh_list(); entry.focus_set()
  def book_selected(self,_=None):
   sel=self.books.selection()
   if sel:
