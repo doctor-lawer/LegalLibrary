@@ -1,2 +1,6 @@
 PyMuPDF>=1.24,<2
 pyinstaller>=6.10,<7
+PyMuPDF
+Pillow
+arabic-reshaper
+python-bidi
