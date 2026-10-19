@@ -27,7 +27,7 @@ jobs:
 
       - name: Build Windows application
         run: |
-          pyinstaller --noconfirm --clean --windowed --name LegalLibrary --collect-all fitz app.py
+          pyinstaller --noconfirm --clean --onefile--windowed --name LegalLibrary --collect-all fitz app.py
 
       - name: Prepare portable application
         shell: pwsh
