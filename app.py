@@ -359,25 +359,40 @@ class App:
         except Exception as e: messagebox.showerror(NAME,disp(f"تعذر فتح الكتاب: {e}"))
 
     def render(self):
-        if not self.doc: return
+        """Render the original PDF page; never substitute extracted text in the reader."""
+        if not self.doc:
+            return
         try:
-            pg=self.doc[self.page_no-1]
-            row=self.db.execute("SELECT title FROM books WHERE path=?",(self.path,)).fetchone()
-            page_row=self.db.execute("SELECT text FROM pages WHERE book_id=(SELECT id FROM books WHERE path=?) AND page_no=?",(self.path,self.page_no)).fetchone()
-            page_text=page_row[0] if page_row and page_row[0] else ""
-            if tidy(page_text):
-                self.pdf_frame.grid_remove(); self.text_frame.grid()
-                self.textview.configure(state="normal"); self.textview.delete("1.0","end")
-                self.textview.insert("1.0",disp(page_text)); self.textview.configure(state="disabled"); self.textview.yview_moveto(0)
-            else:
-                self.text_frame.grid_remove(); self.pdf_frame.grid()
-                pix=pg.get_pixmap(matrix=fitz.Matrix(self.zoom,self.zoom),alpha=False)
-                im=Image.frombytes("RGB",[pix.width,pix.height],pix.samples); self.photo=ImageTk.PhotoImage(im)
-                self.canvas.delete("all"); self.canvas.create_image(10,10,anchor="nw",image=self.photo)
-                self.canvas.configure(scrollregion=(0,0,pix.width+20,pix.height+20))
-            self.pvar.set(str(self.page_no)); self.pinfo.configure(text=disp(f"صفحة {self.page_no} من {len(self.doc)}"))
-            self.root.title(disp(f"{row[0] if row else NAME} — صفحة {self.page_no}"))
-        except Exception as e: self.status.set(disp(f"تعذر عرض الصفحة: {e}"))
+            pg = self.doc[self.page_no - 1]
+            row = self.db.execute(
+                "SELECT title FROM books WHERE path=?", (self.path,)
+            ).fetchone()
+
+            # Always show the original PDF page. Extracted/OCR text remains in the
+            # database for search, but is not used to replace the page in the reader.
+            self.text_frame.grid_remove()
+            self.pdf_frame.grid()
+            pix = pg.get_pixmap(
+                matrix=fitz.Matrix(self.zoom, self.zoom),
+                alpha=False
+            )
+            im = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+            self.photo = ImageTk.PhotoImage(im)
+            self.canvas.delete("all")
+            self.canvas.create_image(10, 10, anchor="nw", image=self.photo)
+            self.canvas.configure(
+                scrollregion=(0, 0, pix.width + 20, pix.height + 20)
+            )
+
+            self.pvar.set(str(self.page_no))
+            self.pinfo.configure(
+                text=disp(f"صفحة {self.page_no} من {len(self.doc)}")
+            )
+            self.root.title(
+                disp(f"{row[0] if row else NAME} — صفحة {self.page_no}")
+            )
+        except Exception as e:
+            self.status.set(disp(f"تعذر عرض الصفحة: {e}"))
 
     def prev(self):
         if self.doc and self.page_no>1: self.page_no-=1; self.render()
