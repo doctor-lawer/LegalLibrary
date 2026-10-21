@@ -103,6 +103,10 @@ class App:
         self.query=tk.StringVar(); ent=ttk.Entry(sr,textvariable=self.query,font=("Arial",13),justify="right")
         ent.pack(side="right",fill="x",expand=True,padx=8); ent.bind("<Return>",lambda _:self.search())
         ttk.Button(sr,text=disp("بحث"),command=self.search).pack(side="right")
+        ttk.Label(sr,text=disp("طريقة البحث:")).pack(side="right",padx=(10,4))
+        self.search_mode=tk.StringVar(value="كل الكلمات")
+        self.search_mode_box=ttk.Combobox(sr,textvariable=self.search_mode,state="readonly",width=13,values=["كل الكلمات","أي كلمة","العبارة كاملة"])
+        self.search_mode_box.pack(side="right",padx=3)
         ttk.Label(sr,text=disp("الفرع:")).pack(side="right",padx=5)
         self.branch=tk.StringVar(value="كل الفروع")
         self.bc=ttk.Combobox(sr,textvariable=self.branch,state="readonly",width=18,values=["كل الفروع"]+self.branch_names()); self.bc.pack(side="right")
@@ -152,36 +156,36 @@ class App:
         for c,t,w in [("book","اسم الكتاب",230),("page","صفحة PDF",75),("author","المؤلف",120),("publisher","الناشر / المطبعة",140),("branch","الفرع",95)]:
             self.results.heading(c,text=disp(t)); self.results.column(c,width=w,anchor="e")
         self.results.pack(fill="both",expand=True); self.results.bind("<<TreeviewSelect>>",lambda _:self.snippet()); self.results.bind("<Double-1>",lambda _:self.open_result())
-        self.snip=tk.Text(results_panel,height=3,wrap="word",font=("Arial",10),state="disabled"); self.snip.pack(fill="x",pady=4)
-        ttk.Button(results_panel,text=disp("نسخ المقتطف"),command=self.copy_snippet).pack(anchor="e")
+        ttk.Button(results_panel,text=disp("فتح موضع النتيجة"),command=self.open_result,style="Gold.TButton").pack(side="right",pady=4)
+        ttk.Button(results_panel,text=disp("نسخ المقتطف"),command=self.copy_snippet).pack(side="right",padx=6,pady=4)
         self.status=tk.StringVar(value=disp("جاهز. أضف ملفات PDF لبدء الفهرسة."))
         ttk.Label(root,textvariable=self.status,anchor="e",padding=7,style="Status.TLabel").pack(fill="x")
-        self.apply_theme(); self.refresh(); root.after(150,self.poll)
+        self.apply_theme(); self.refresh(); root.after(150,self.poll); root.protocol("WM_DELETE_WINDOW", self.close_app)
 
     def apply_theme(self):
         dark=getattr(self,"theme_mode","light")=="dark"
-        c=({"bg":"#172233","panel":"#202E42","field":"#111B29","fg":"#F1F3F6","muted":"#B9C3D0","gold":"#D6B46A","gold_active":"#E5C982","select":"#344963","canvas":"#101722","border":"#3A4A60"} if dark else
+        c=({"bg":"#080808","panel":"#151515","field":"#090909","fg":"#F5F1E8","muted":"#BDB8AD","gold":"#D4AF37","gold_active":"#F0D36D","select":"#3B2D0C","canvas":"#080808","border":"#8E2525"} if dark else
            {"bg":"#F4F6F9","panel":"#FFFFFF","field":"#FFFFFF","fg":"#1E2D43","muted":"#657286","gold":"#B18A3B","gold_active":"#D0AC5B","select":"#E9DFC8","canvas":"#DDE2E8","border":"#D6DCE5"})
         self.colors=c; self.root.configure(bg=c["bg"]); st=getattr(self,"style",ttk.Style())
         st.configure(".",background=c["bg"],foreground=c["fg"],font=("Arial",10))
-        st.configure("TFrame",background=c["bg"]); st.configure("Header.TFrame",background="#14263D")
-        st.configure("Header.TLabel",background="#14263D",foreground="#E4C477",font=("Arial",18,"bold"))
-        st.configure("HeaderSub.TLabel",background="#14263D",foreground="#E5EAF0",font=("Arial",10))
+        st.configure("TFrame",background=c["bg"]); st.configure("Header.TFrame",background="#050505")
+        st.configure("Header.TLabel",background="#050505",foreground="#D4AF37",font=("Arial",18,"bold"))
+        st.configure("HeaderSub.TLabel",background="#050505",foreground="#F0F0F0",font=("Arial",10))
         st.configure("TLabel",background=c["bg"],foreground=c["fg"]); st.configure("Status.TLabel",background=c["panel"],foreground=c["muted"])
         st.configure("TLabelframe",background=c["bg"],foreground=c["gold"],bordercolor=c["border"])
         st.configure("TLabelframe.Label",background=c["bg"],foreground=c["gold"],font=("Arial",10,"bold"))
         st.configure("TButton",background=c["panel"],foreground=c["fg"],bordercolor=c["border"],padding=(10,6))
         st.map("TButton",background=[("active",c["select"])],foreground=[("disabled",c["muted"])])
-        st.configure("Gold.TButton",background=c["gold"],foreground="#14263D",bordercolor=c["gold"],padding=(10,6),font=("Arial",10,"bold"))
-        st.map("Gold.TButton",background=[("active",c["gold_active"])],foreground=[("active","#14263D")])
+        st.configure("Gold.TButton",background=c["gold"],foreground="#090909",bordercolor=c["gold"],padding=(10,6),font=("Arial",10,"bold"))
+        st.map("Gold.TButton",background=[("active",c["gold_active"])],foreground=[("active","#090909")])
         st.configure("TEntry",fieldbackground=c["field"],foreground=c["fg"],insertcolor=c["fg"],bordercolor=c["border"],padding=5)
         st.configure("TCombobox",fieldbackground=c["field"],background=c["panel"],foreground=c["fg"],arrowcolor=c["gold"],bordercolor=c["border"],padding=4)
         st.map("TCombobox",fieldbackground=[("readonly",c["field"])],foreground=[("readonly",c["fg"])],selectbackground=[("readonly",c["select"])],selectforeground=[("readonly",c["fg"])])
         st.configure("Treeview",rowheight=30,background=c["panel"],fieldbackground=c["panel"],foreground=c["fg"],bordercolor=c["border"],lightcolor=c["border"],darkcolor=c["border"],font=("Arial",10))
-        st.configure("Treeview.Heading",background="#203650",foreground="#E4C477",relief="flat",font=("Arial",10,"bold"),padding=7)
+        st.configure("Treeview.Heading",background="#111111",foreground="#D4AF37",relief="flat",font=("Arial",10,"bold"),padding=7)
         st.map("Treeview",background=[("selected",c["select"])],foreground=[("selected",c["fg"])])
         if hasattr(self,"canvas"): self.canvas.configure(bg=c["canvas"])
-        for attr in ("textview","snip"):
+        for attr in ("textview",):
             if hasattr(self,attr):
                 getattr(self,attr).configure(bg=c["field"],fg=c["fg"],insertbackground=c["fg"],selectbackground=c["select"],relief="flat",highlightthickness=1,highlightbackground=c["border"])
         if hasattr(self,"theme_button"): self.theme_button.configure(text=disp("☀ الوضع الفاتح" if dark else "☾ الوضع الداكن"))
@@ -387,18 +391,22 @@ class App:
         except Exception as e: messagebox.showerror(NAME,disp(f"تعذر فتح الكتاب: {e}"))
 
     def render(self):
+        """Display the original PDF page; extracted/OCR text is reserved for search."""
         if not self.doc: return
         try:
             pg=self.doc[self.page_no-1]
             row=self.db.execute("SELECT title FROM books WHERE path=?",(self.path,)).fetchone()
             self.text_frame.grid_remove(); self.pdf_frame.grid()
             pix=pg.get_pixmap(matrix=fitz.Matrix(self.zoom,self.zoom),alpha=False)
-            im=Image.frombytes("RGB",[pix.width,pix.height],pix.samples); self.photo=ImageTk.PhotoImage(im)
+            im=Image.frombytes("RGB",[pix.width,pix.height],pix.samples)
+            self.photo=ImageTk.PhotoImage(im)
             self.canvas.delete("all"); self.canvas.create_image(10,10,anchor="nw",image=self.photo)
             self.canvas.configure(scrollregion=(0,0,pix.width+20,pix.height+20))
-            self.pvar.set(str(self.page_no)); self.pinfo.configure(text=disp(f"صفحة {self.page_no} من {len(self.doc)}"))
+            self.pvar.set(str(self.page_no))
+            self.pinfo.configure(text=disp(f"صفحة {self.page_no} من {len(self.doc)}"))
             self.root.title(disp(f"{row[0] if row else NAME} — صفحة {self.page_no}"))
-        except Exception as e: self.status.set(disp(f"تعذر عرض الصفحة: {e}"))
+        except Exception as e:
+            self.status.set(disp(f"تعذر عرض الصفحة: {e}"))
 
     def prev(self):
         if self.doc and self.page_no>1: self.page_no-=1; self.render()
@@ -416,34 +424,67 @@ class App:
 
     def search(self):
         q=tidy(self.query.get())
-        if not q: messagebox.showinfo(NAME,disp("اكتب كلمة أو عبارة للبحث.")); return
+        if not q:
+            messagebox.showinfo(NAME,disp("اكتب كلمة أو عبارة للبحث.")); return
         for x in self.results.get_children(): self.results.delete(x)
-        sql="SELECT b.title,b.author,b.publisher,b.branch,b.path,p.page_no,p.text FROM pages p JOIN books b ON b.id=p.book_id"; params=[]
-        if self.branch.get()!="كل الفروع": sql+=" WHERE b.branch=?"; params=[self.branch.get()]
-        found=[]; terms=[norm(t) for t in q.split() if norm(t)]
-        for title,author,pub,branch,path,page,text in self.db.execute(sql,params).fetchall():
-            if terms and all(t in norm(text) for t in terms):
-                found.append((str(title or "").casefold(),page,title,author,pub,branch,path,text))
-        found.sort(key=lambda x:(x[0],x[1])); self.data={}
+        sql="SELECT b.title,b.author,b.publisher,b.branch,b.path,p.page_no,p.text FROM pages p JOIN books b ON b.id=p.book_id"
+        params=[]
+        if self.branch.get()!="كل الفروع":
+            sql+=" WHERE b.branch=?"; params=[self.branch.get()]
+        sql+=" ORDER BY b.title COLLATE NOCASE, p.page_no"
+        mode=self.search_mode.get()
+        terms=[norm(t) for t in q.split() if norm(t)]
+        nq=norm(q)
+        found=[]
+        # Stream rows instead of loading the entire library into RAM at once.
+        for title,author,pub,branch,path,page,text in self.db.execute(sql,params):
+            nt=norm(text or "")
+            if mode=="العبارة كاملة":
+                matched=bool(nq and nq in nt)
+            elif mode=="أي كلمة":
+                matched=bool(terms and any(t in nt for t in terms))
+            else:
+                matched=bool(terms and all(t in nt for t in terms))
+            if matched:
+                found.append((str(title or "").casefold(),page,title,author,pub,branch,path,text or ""))
+        # SQL order is preserved, but this explicit sort keeps stable book/page ordering.
+        found.sort(key=lambda x:(x[0],x[1]))
+        self.data={}
         for i,(_,page,title,author,pub,branch,path,text) in enumerate(found):
-            iid=str(i); self.results.insert("","end",iid=iid,values=(disp(title),page,disp(author or "—"),disp(pub or "—"),disp(branch or "")))
+            iid=str(i)
+            self.results.insert("","end",iid=iid,values=(disp(title),page,disp(author or "—"),disp(pub or "—"),disp(branch or "")))
             self.data[iid]=(path,page,text,q,title)
         self.status.set(disp(f"عدد مواضع البحث: {len(found)}"))
         if found:
-            first = self.results.get_children()
-            if first:
-                self.results.selection_set(first[0])
-                self.results.focus(first[0])
-                self.snippet()
+            first=self.results.get_children()
+            self.results.selection_set(first[0]); self.results.focus(first[0]); self.snippet()
         else:
+            self.show_reader_or_empty()
             messagebox.showinfo(NAME,disp("لا توجد نتائج. قد يكون الكتاب مصورًا ويحتاج إلى OCR."))
+
+    def show_reader_or_empty(self):
+        if self.doc:
+            self.render()
+        else:
+            self.pdf_frame.grid_remove(); self.text_frame.grid()
+            self.textview.configure(state="normal",wrap="word",justify="right")
+            self.textview.delete("1.0","end")
+            self.textview.insert("1.0",display_lines("ابدأ بالبحث في الكتب القانونية، أو اختر كتابًا من فهرس الكتب لقراءته."))
+            self.textview.configure(state="disabled")
+            self.pinfo.configure(text=disp("جاهز للبحث والقراءة"))
 
     def snippet(self):
         sel=self.results.selection()
         if not sel: return
         path,page,text,q,title=self.data[sel[0]]
-        pos=norm(text).find(norm(q))
-        excerpt=text[max(0,pos-220):pos+450] if pos>=0 else text[:650]
+        normalized_text=norm(text); normalized_query=norm(q)
+        pos=normalized_text.find(normalized_query) if normalized_query else -1
+        if pos>=0:
+            # Normalization can change character lengths, so use a context window rather than
+            # assuming normalized offsets always map exactly to the original string.
+            excerpt=text[max(0,min(pos-220,len(text))):min(len(text),pos+max(450,len(q)+220))]
+        else:
+            excerpt=text[:650]
         row=self.db.execute("SELECT author,publisher,branch FROM books WHERE path=?",(path,)).fetchone()
         author,publisher,branch=row if row else ("","","")
         content=f"مقتطف من نتيجة البحث\nالكتاب: {title}\nصفحة PDF: {page}\nالمؤلف: {author or '—'} | الناشر: {publisher or '—'} | الفرع: {branch or '—'}\n\n{tidy(excerpt)}"
@@ -461,8 +502,17 @@ class App:
             path,page,*_=self.data[sel[0]]; self.load(path,page)
     def copy_snippet(self):
         try:
-            self.root.clipboard_clear(); self.root.clipboard_append(self.snip.get("1.0","end-1c")); self.status.set(disp("تم نسخ المقتطف."))
+            self.root.clipboard_clear(); self.root.clipboard_append(self.textview.get("1.0","end-1c")); self.status.set(disp("تم نسخ المقتطف."))
         except Exception as e: messagebox.showerror(NAME,str(e))
+    def close_app(self):
+        try:
+            self.db.commit()
+            if self.doc: self.doc.close()
+            self.db.close()
+        except Exception:
+            pass
+        self.root.destroy()
+
     def openfolder(self):
         DATA.mkdir(exist_ok=True,parents=True)
         try:
