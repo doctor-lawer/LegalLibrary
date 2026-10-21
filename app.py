@@ -29,6 +29,21 @@ def disp(s):
     except Exception:
         return str(s or "")
 
+def display_lines(text, width=92):
+    """Shape and reorder Arabic one visual line at a time to avoid Tk wrapping bidi text incorrectly."""
+    out = []
+    for paragraph in str(text or "").splitlines() or [""]:
+        words = paragraph.split()
+        line = ""
+        for word in words:
+            if line and len(line) + len(word) + 1 > width:
+                out.append(disp(line))
+                line = word
+            else:
+                line = (line + " " + word).strip()
+        out.append(disp(line))
+    return "\n".join(out)
+
 def tesseract_paths():
     base = Path(getattr(sys, "_MEIPASS", rootdir())) / "Tesseract-OCR"
     return base / "tesseract.exe", base / "tessdata"
@@ -81,6 +96,8 @@ class App:
         ttk.Button(bar,text=disp("إدارة الفروع القانونية"),command=self.manage_branches).pack(side="right",padx=4)
         ttk.Button(bar,text=disp("فتح مجلد المكتبة"),command=self.openfolder).pack(side="left",padx=4)
         ttk.Button(bar,text=disp("نسخ قاعدة البيانات"),command=self.backup).pack(side="left",padx=4)
+        self.index_button=ttk.Button(bar,text=disp("إظهار فهرس الكتب"),command=self.toggle_index)
+        self.index_button.pack(side="left",padx=4)
 
         sr=ttk.LabelFrame(root,text=disp("البحث في نصوص الكتب"),padding=8); sr.pack(fill="x",padx=10,pady=(0,6))
         self.query=tk.StringVar(); ent=ttk.Entry(sr,textvariable=self.query,font=("Arial",13),justify="right")
@@ -91,7 +108,8 @@ class App:
         self.bc=ttk.Combobox(sr,textvariable=self.branch,state="readonly",width=18,values=["كل الفروع"]+self.branch_names()); self.bc.pack(side="right")
 
         pan=ttk.Panedwindow(root,orient="horizontal"); pan.pack(fill="both",expand=True,padx=10,pady=4)
-        lf=ttk.Frame(pan,padding=4); rf=ttk.Frame(pan,padding=4); pan.add(lf,weight=1); pan.add(rf,weight=5)
+        lf=ttk.Frame(pan,padding=4); rf=ttk.Frame(pan,padding=4); pan.add(rf,weight=5)
+        self.main_pan=pan; self.index_frame=lf; self.index_visible=False
         ttk.Label(lf,text=disp("فهرس الكتب")).pack(anchor="e")
         self.books=ttk.Treeview(lf,columns=("branch","pages"),show="tree headings")
         self.books.heading("#0",text=disp("عنوان الكتاب")); self.books.heading("branch",text=disp("الفرع")); self.books.heading("pages",text=disp("صفحات"))
@@ -261,6 +279,16 @@ class App:
             self.q.put(("done",f"اكتمل OCR للكتاب «{title}». أصبح النص المستخرج متاحًا في البحث."))
         except Exception as e: self.q.put(("error",f"تعذر إكمال OCR: {e}"))
 
+    def toggle_index(self):
+        if self.index_visible:
+            self.main_pan.forget(self.index_frame)
+            self.index_visible=False
+            self.index_button.configure(text=disp("إظهار فهرس الكتب"))
+        else:
+            self.main_pan.insert(0,self.index_frame,weight=1)
+            self.index_visible=True
+            self.index_button.configure(text=disp("إخفاء فهرس الكتب"))
+
     def refresh(self):
         for x in self.books.get_children(): self.books.delete(x)
         for bid,title,branch,pages in self.db.execute("SELECT id,title,branch,pages FROM books ORDER BY title COLLATE NOCASE").fetchall():
@@ -359,40 +387,18 @@ class App:
         except Exception as e: messagebox.showerror(NAME,disp(f"تعذر فتح الكتاب: {e}"))
 
     def render(self):
-        """Render the original PDF page; never substitute extracted text in the reader."""
-        if not self.doc:
-            return
+        if not self.doc: return
         try:
-            pg = self.doc[self.page_no - 1]
-            row = self.db.execute(
-                "SELECT title FROM books WHERE path=?", (self.path,)
-            ).fetchone()
-
-            # Always show the original PDF page. Extracted/OCR text remains in the
-            # database for search, but is not used to replace the page in the reader.
-            self.text_frame.grid_remove()
-            self.pdf_frame.grid()
-            pix = pg.get_pixmap(
-                matrix=fitz.Matrix(self.zoom, self.zoom),
-                alpha=False
-            )
-            im = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-            self.photo = ImageTk.PhotoImage(im)
-            self.canvas.delete("all")
-            self.canvas.create_image(10, 10, anchor="nw", image=self.photo)
-            self.canvas.configure(
-                scrollregion=(0, 0, pix.width + 20, pix.height + 20)
-            )
-
-            self.pvar.set(str(self.page_no))
-            self.pinfo.configure(
-                text=disp(f"صفحة {self.page_no} من {len(self.doc)}")
-            )
-            self.root.title(
-                disp(f"{row[0] if row else NAME} — صفحة {self.page_no}")
-            )
-        except Exception as e:
-            self.status.set(disp(f"تعذر عرض الصفحة: {e}"))
+            pg=self.doc[self.page_no-1]
+            row=self.db.execute("SELECT title FROM books WHERE path=?",(self.path,)).fetchone()
+            self.text_frame.grid_remove(); self.pdf_frame.grid()
+            pix=pg.get_pixmap(matrix=fitz.Matrix(self.zoom,self.zoom),alpha=False)
+            im=Image.frombytes("RGB",[pix.width,pix.height],pix.samples); self.photo=ImageTk.PhotoImage(im)
+            self.canvas.delete("all"); self.canvas.create_image(10,10,anchor="nw",image=self.photo)
+            self.canvas.configure(scrollregion=(0,0,pix.width+20,pix.height+20))
+            self.pvar.set(str(self.page_no)); self.pinfo.configure(text=disp(f"صفحة {self.page_no} من {len(self.doc)}"))
+            self.root.title(disp(f"{row[0] if row else NAME} — صفحة {self.page_no}"))
+        except Exception as e: self.status.set(disp(f"تعذر عرض الصفحة: {e}"))
 
     def prev(self):
         if self.doc and self.page_no>1: self.page_no-=1; self.render()
@@ -423,15 +429,32 @@ class App:
             iid=str(i); self.results.insert("","end",iid=iid,values=(disp(title),page,disp(author or "—"),disp(pub or "—"),disp(branch or "")))
             self.data[iid]=(path,page,text,q,title)
         self.status.set(disp(f"عدد مواضع البحث: {len(found)}"))
-        if not found: messagebox.showinfo(NAME,disp("لا توجد نتائج. قد يكون الكتاب مصورًا ويحتاج إلى OCR."))
+        if found:
+            first = self.results.get_children()
+            if first:
+                self.results.selection_set(first[0])
+                self.results.focus(first[0])
+                self.snippet()
+        else:
+            messagebox.showinfo(NAME,disp("لا توجد نتائج. قد يكون الكتاب مصورًا ويحتاج إلى OCR."))
 
     def snippet(self):
         sel=self.results.selection()
         if not sel: return
-        path,page,text,q,title=self.data[sel[0]]; pos=norm(text).find(norm(q))
+        path,page,text,q,title=self.data[sel[0]]
+        pos=norm(text).find(norm(q))
         excerpt=text[max(0,pos-220):pos+450] if pos>=0 else text[:650]
-        self.snip.configure(state="normal"); self.snip.delete("1.0","end")
-        self.snip.insert("1.0",disp(f"الكتاب: {title} | صفحة PDF: {page}\n\n{tidy(excerpt)}")); self.snip.configure(state="disabled")
+        row=self.db.execute("SELECT author,publisher,branch FROM books WHERE path=?",(path,)).fetchone()
+        author,publisher,branch=row if row else ("","","")
+        content=f"مقتطف من نتيجة البحث\nالكتاب: {title}\nصفحة PDF: {page}\nالمؤلف: {author or '—'} | الناشر: {publisher or '—'} | الفرع: {branch or '—'}\n\n{tidy(excerpt)}"
+        self.pdf_frame.grid_remove(); self.text_frame.grid()
+        self.textview.configure(state="normal",wrap="none",justify="right")
+        self.textview.delete("1.0","end")
+        self.textview.insert("1.0",display_lines(content))
+        self.textview.configure(state="disabled")
+        self.textview.yview_moveto(0)
+        self.pinfo.configure(text=disp(f"مقتطف البحث — صفحة PDF {page}"))
+
     def open_result(self):
         sel=self.results.selection()
         if sel:
