@@ -24,12 +24,13 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
 
-      - name: Install Tesseract OCR & Languages via Chocolatey
+      - name: Install Tesseract OCR & Arabic Language Data
         shell: pwsh
         run: |
-          choco install tesseract tesseract-ocr-ara tesseract-ocr-eng -y --no-progress
-          New-Item -ItemType Directory -Force -Path ".\Tesseract-OCR"
+          choco install tesseract -y --no-progress
+          New-Item -ItemType Directory -Force -Path ".\Tesseract-OCR\tessdata"
           Copy-Item "C:\Program Files\Tesseract-OCR\*" -Destination ".\Tesseract-OCR" -Recurse -Force
+          curl.exe -sSL "https://githubusercontent.com" -o ".\Tesseract-OCR\tessdata\ara.traineddata"
 
       - name: Build Executable with PyInstaller
         run: |
