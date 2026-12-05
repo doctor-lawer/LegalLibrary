@@ -22,24 +22,41 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pyinstaller
+          pip install pyinstaller pillow
 
-      - name: Install Tesseract OCR & Arabic Language Data
+      - name: Install Tesseract OCR & Arabic/English Language Data
         shell: pwsh
         run: |
           choco install tesseract -y --no-progress
           New-Item -ItemType Directory -Force -Path ".\Tesseract-OCR\tessdata"
           Copy-Item "C:\Program Files\Tesseract-OCR\*" -Destination ".\Tesseract-OCR" -Recurse -Force
-          curl.exe -sSL "https://githubusercontent.com" -o ".\Tesseract-OCR\tessdata\ara.traineddata"
+          Invoke-WebRequest -Uri "https://github.com" -OutFile ".\Tesseract-OCR\tessdata\ara.traineddata"
+          Invoke-WebRequest -Uri "https://github.com" -OutFile ".\Tesseract-OCR\tessdata\eng.traineddata"
+
+      - name: Prepare App Icon (if logo exists)
+        shell: pwsh
+        run: |
+          python -c "
+          import os
+          from PIL import Image
+          for p in ['assets/logo.png', 'logo.png']:
+              if os.path.exists(p):
+                  img = Image.open(p)
+                  img.save('app_icon.ico', format='ICO', sizes=[(256,256), (128,128), (64,64), (48,48), (32,32), (16,16)])
+                  break
+          "
 
       - name: Build Executable with PyInstaller
+        shell: pwsh
         run: |
-          pyinstaller --noconfirm --onedir --console --name "LegalLibrary" `
+          $iconArg = if (Test-Path "app_icon.ico") { "--icon=app_icon.ico" } else { "" }
+          pyinstaller --noconfirm --onedir --windowed --name "LegalLibrary" `
+            $iconArg `
             --collect-all arabic_reshaper `
             --collect-all bidi `
             --collect-all fitz `
-            --add-data "Tesseract-OCR;Tesseract-OCR" `
             app.py
+          Copy-Item -Path ".\Tesseract-OCR" -Destination "dist\LegalLibrary\Tesseract-OCR" -Recurse -Force
 
       - name: Package Release Folder
         shell: pwsh
