@@ -33,29 +33,28 @@ jobs:
           Invoke-WebRequest -Uri "https://github.com" -OutFile ".\Tesseract-OCR\tessdata\ara.traineddata"
           Invoke-WebRequest -Uri "https://github.com" -OutFile ".\Tesseract-OCR\tessdata\eng.traineddata"
 
-      - name: Prepare App Icon (if logo exists)
+      - name: Prepare App Icon
         shell: pwsh
         run: |
-          python -c "
-          import os
-          from PIL import Image
-          for p in ['assets/logo.png', 'logo.png']:
-              if os.path.exists(p):
-                  img = Image.open(p)
-                  img.save('app_icon.ico', format='ICO', sizes=[(256,256), (128,128), (64,64), (48,48), (32,32), (16,16)])
-                  break
-          "
+          python -c "import os; from PIL import Image; p = next((x for x in ['assets/logo.png', 'logo.png'] if os.path.exists(x)), None); p and Image.open(p).save('app_icon.ico', format='ICO', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
 
       - name: Build Executable with PyInstaller
         shell: pwsh
         run: |
-          $iconArg = if (Test-Path "app_icon.ico") { "--icon=app_icon.ico" } else { "" }
-          pyinstaller --noconfirm --onedir --windowed --name "LegalLibrary" `
-            $iconArg `
-            --collect-all arabic_reshaper `
-            --collect-all bidi `
-            --collect-all fitz `
-            app.py
+          $pyArgs = @(
+            "--noconfirm",
+            "--onedir",
+            "--windowed",
+            "--name", "LegalLibrary",
+            "--collect-all", "arabic_reshaper",
+            "--collect-all", "bidi",
+            "--collect-all", "fitz"
+          )
+          if (Test-Path "app_icon.ico") {
+            $pyArgs += @("--icon", "app_icon.ico")
+          }
+          $pyArgs += "app.py"
+          pyinstaller @pyArgs
           Copy-Item -Path ".\Tesseract-OCR" -Destination "dist\LegalLibrary\Tesseract-OCR" -Recurse -Force
 
       - name: Package Release Folder
