@@ -7,13 +7,14 @@ function createWindow() {
     height: 820,
     minWidth: 960,
     minHeight: 600,
+    title: 'المكتبة القانونية',
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true
     }
   });
 
-  const indexPath = path.join(__dirname, '..', 'dist', 'index.html');
+  const indexPath = path.join(__dirname, 'dist', 'index.html');
   mainWindow.loadFile(indexPath);
 }
 
