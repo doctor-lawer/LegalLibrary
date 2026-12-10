@@ -2,8 +2,10 @@
   "name": "talaat-legal-library",
   "private": true,
   "version": "1.0.0",
+  "description": "Talaat Legal Library Desktop Application",
+  "author": "doctor-lawer",
   "type": "module",
-  "main": "electron/main.cjs",
+  "main": "electronmain.cjs",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -30,7 +32,7 @@
     },
     "files": [
       "dist/**/*",
-      "electron/**/*",
+      "electronmain.cjs",
       "package.json"
     ],
     "win": {
