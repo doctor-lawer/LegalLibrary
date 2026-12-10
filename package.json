@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "dist:win": "vite build && electron-builder --win nsis portable --x64"
+    "dist:win": "vite build && electron-builder --win nsis portable --x64 --publish never"
   },
   "dependencies": {
     "react": "^18.3.1",
@@ -35,6 +35,7 @@
       "electronmain.cjs",
       "package.json"
     ],
+    "publish": null,
     "win": {
       "target": [
         "nsis",
