@@ -1,69 +1,34 @@
-name: Build LegalLibrary
+name: Build Windows Legal Library
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
-  build-windows:
+  build-exe:
     runs-on: windows-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          python-version: '3.11'
+          node-version: '20'
 
-      - name: Install Python dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pyinstaller pillow
+      - name: Install dependencies
+        run: npm install
 
-      - name: Install Tesseract OCR & Arabic/English Language Data
-        shell: pwsh
-        run: |
-          choco install tesseract -y --no-progress
-          New-Item -ItemType Directory -Force -Path ".\Tesseract-OCR\tessdata"
-          Copy-Item "C:\Program Files\Tesseract-OCR\*" -Destination ".\Tesseract-OCR" -Recurse -Force
-          Invoke-WebRequest -Uri "https://github.com" -OutFile ".\Tesseract-OCR\tessdata\ara.traineddata"
-          Invoke-WebRequest -Uri "https://github.com" -OutFile ".\Tesseract-OCR\tessdata\eng.traineddata"
+      - name: Build Vite and Electron EXE
+        run: npm run dist:win
 
-      - name: Prepare App Icon
-        shell: pwsh
-        run: |
-          python -c "import os; from PIL import Image; p = next((x for x in ['assets/logo.png', 'logo.png'] if os.path.exists(x)), None); p and Image.open(p).save('app_icon.ico', format='ICO', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
-
-      - name: Build Executable with PyInstaller
-        shell: pwsh
-        run: |
-          $pyArgs = @(
-            "--noconfirm",
-            "--onedir",
-            "--windowed",
-            "--name", "LegalLibrary",
-            "--collect-all", "arabic_reshaper",
-            "--collect-all", "bidi",
-            "--collect-all", "fitz"
-          )
-          if (Test-Path "app_icon.ico") {
-            $pyArgs += @("--icon", "app_icon.ico")
-          }
-          $pyArgs += "app.py"
-          pyinstaller @pyArgs
-          Copy-Item -Path ".\Tesseract-OCR" -Destination "dist\LegalLibrary\Tesseract-OCR" -Recurse -Force
-
-      - name: Package Release Folder
-        shell: pwsh
-        run: |
-          Compress-Archive -Path "dist\LegalLibrary\*" -DestinationPath "LegalLibrary-Windows-OCR.zip" -Force
-
-      - name: Upload Artifact
+      - name: Upload Windows EXE artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LegalLibrary-Windows-OCR
-          path: LegalLibrary-Windows-OCR.zip
+          name: talaat-legal-library-windows-builds
+          path: |
+            release/*.exe
+            !release/*blockmap
