@@ -1,4 +1,4 @@
-name: Build Android Legal Library APK
+name: Build Windows Legal Library
 
 on:
   push:
@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-android:
-    runs-on: ubuntu-latest
+  build-exe:
+    runs-on: windows-latest
 
     steps:
       - name: Checkout repository
@@ -19,36 +19,16 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Setup Java JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install dependencies
         run: npm install
 
-      - name: Build Vite bundle
-        run: npm run build
+      - name: Build Vite and Electron EXE
+        run: npm run dist:win
 
-      - name: Initialize Capacitor Android if missing
-        run: |
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
-          npx cap sync android
-
-      - name: Build Android Debug APK
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload Android APK artifact
+      - name: Upload Windows EXE artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: talaat-legal-library-android-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: talaat-legal-library-windows-builds
+          path: |
+            release/*.exe
+            !release/*blockmap
