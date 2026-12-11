@@ -60,7 +60,6 @@ const INITIAL_LIBRARY = {
   bookmarks: []
 };
 
-// استخراج بيانات الغلاف (العنوان، المؤلف، الطبعة، السنة) تلقائياً من الصفحات الأولى
 function extractCoverMetadata(rawText, fallbackTitle) {
   const cleanFallback = (fallbackTitle || 'مرجع قانوني').replace(/\.[^/.]+$/, '').trim();
   const lines = (rawText || '')
@@ -87,7 +86,9 @@ function extractCoverMetadata(rawText, fallbackTitle) {
 
   let author = 'غير محدد بالغلاف';
   for (const line of lines) {
-    const match = line.match(/(?:المؤلف|تأليف|بقلم|إعداد|الدكتور|د\.|الأستاذ|أ\.)\s*[:：]?\s*(.+)/);
+    const match = line.match(
+      /(?:المؤلف|تأليف|بقلم|إعداد|الدكتور|د\.|الأستاذ|أ\.)\s*[:：]?\s*(.+)/
+    );
     if (match && match[1]) {
       author = match[1].trim().slice(0, 90);
       break;
@@ -106,7 +107,9 @@ function extractCoverMetadata(rawText, fallbackTitle) {
   }
 
   let publisher = 'بيانات النشر بالغلاف';
-  const pubLine = lines.find((l) => /(دار\s+[\u0600-\u06FF\s]+|مطبعة\s+[\u0600-\u06FF\s]+|الناشر)/.test(l));
+  const pubLine = lines.find((l) =>
+    /(دار\s+[\u0600-\u06FF\s]+|مطبعة\s+[\u0600-\u06FF\s]+|الناشر)/.test(l)
+  );
   if (pubLine) {
     publisher = pubLine.trim().slice(0, 80);
   }
@@ -180,7 +183,6 @@ export function ShamelaLegalApp() {
   ]);
   const [activeTabId, setActiveTabId] = useState('tab_book_1');
 
-  // حالة شجرة الأقسام والفروع المتشعبة
   const [selectedCategoryId, setSelectedCategoryId] = useState('ALL');
   const [expandedCats, setExpandedCats] = useState({
     cat_civil: true,
@@ -189,22 +191,19 @@ export function ShamelaLegalApp() {
   const [newCatName, setNewCatName] = useState('');
   const [newCatParentId, setNewCatParentId] = useState('');
 
-  // إعدادات القراءة والواجهة
   const [bookFilterQuery, setBookFilterQuery] = useState('');
   const [fontSize, setFontSize] = useState(18);
   const [themeMode, setThemeMode] = useState('paper');
   const [showCardModal, setShowCardModal] = useState(false);
 
-  // البحث الشامل
   const [showGlobalSearch, setShowGlobalSearch] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchScope, setSearchScope] = useState('ALL');
   const [searchResults, setSearchResults] = useState([]);
 
-  // نافذة إضافة الكتب والمجلدات (اختيار الفرع القانوني فقط + تعرف تلقائي من الغلاف)
   const [showAddBookModal, setShowAddBookModal] = useState(false);
   const [importBranchId, setImportBranchId] = useState('cat_civil');
-  const [importMode, setImportMode] = useState('single'); // single | batch
+  const [importMode, setImportMode] = useState('single');
   const [singleTitle, setSingleTitle] = useState('');
   const [singleRawText, setSingleRawText] = useState('');
   const [detectedMeta, setDetectedMeta] = useState(null);
@@ -219,7 +218,6 @@ export function ShamelaLegalApp() {
   const multiFilesInputRef = useRef(null);
   const folderInputRef = useRef(null);
 
-  // تفعيل خاصية اختيار المجلد بالكامل في المتصفح
   useEffect(() => {
     if (folderInputRef.current) {
       folderInputRef.current.setAttribute('webkitdirectory', '');
@@ -361,7 +359,6 @@ export function ShamelaLegalApp() {
     return await file.text();
   }
 
-  // استيراد ملف واحد وتعرّف الغلاف تلقائياً
   async function handleSingleFileSelect(e) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -384,7 +381,6 @@ export function ShamelaLegalApp() {
     }
   }
 
-  // استيراد مجموعة ملفات أو مجلد كامل دفعة واحدة
   async function handleBatchFilesSelect(e) {
     const files = Array.from(e.target.files || []).filter((f) =>
       /\.(docx|pdf|txt|json)$/i.test(f.name)
@@ -509,7 +505,6 @@ export function ShamelaLegalApp() {
     notify(`تم إدراج ${count} كتاباً دفعة واحدة في الفرع القانوني المحدد.`);
   }
 
-  // إضافة قسم رئيسي أو فرع قانوني جديد تحت قسم رئيسي
   function handleAddCategory(e) {
     e.preventDefault();
     if (!newCatName.trim()) return;
@@ -590,7 +585,6 @@ export function ShamelaLegalApp() {
     e.target.value = '';
   }
 
-  // جمع معرفات القسم وأفرعه الفرعية للترشيح في الشجرة
   function getCategoryAndDescendants(catId) {
     if (catId === 'ALL') return null;
     const ids = new Set([catId]);
@@ -642,7 +636,6 @@ export function ShamelaLegalApp() {
         overflow: 'hidden'
       }}
     >
-      {/* شريط علوي رصين للمكتبة القانونية */}
       <header
         style={{
           backgroundColor: '#17253b',
@@ -732,7 +725,6 @@ export function ShamelaLegalApp() {
         </div>
       )}
 
-      {/* شريط التبويبات المتعددة */}
       <div
         style={{
           backgroundColor: '#d1d5db',
@@ -791,7 +783,6 @@ export function ShamelaLegalApp() {
         })}
       </div>
 
-      {/* جسم التطبيق: الشجرة اليمنى + مساحة العمل اليسرى */}
       <div
         style={{
           flex: 1,
@@ -939,7 +930,6 @@ export function ShamelaLegalApp() {
                 )}
               </div>
 
-              {/* إضافة قسم رئيسي أو فرع قانوني جديد */}
               <form
                 onSubmit={handleAddCategory}
                 style={{
@@ -1032,7 +1022,6 @@ export function ShamelaLegalApp() {
           )}
         </aside>
 
-        {/* مساحة العرض الرئيسية */}
         <main
           style={{
             backgroundColor: '#f8f3e6',
@@ -1256,7 +1245,6 @@ export function ShamelaLegalApp() {
         </main>
       </div>
 
-      {/* نافذة إضافة كتاب أو مجموعة كتب / مجلد دفعة واحدة (اختيار الفرع فقط + تعرف الغلاف) */}
       {showAddBookModal && (
         <div style={modalOverlayStyle}>
           <div
@@ -1285,363 +1273,8 @@ export function ShamelaLegalApp() {
               </button>
             </div>
 
-            {/* اختيار الفرع القانوني فقط */}
             <div
               style={{
                 backgroundColor: '#f3f4f6',
                 padding: '0.75rem',
-                borderRadius: '6px',
-                border: '1px solid #d1d5db',
-                marginBottom: '0.85rem'
-              }}
-            >
-              <label
-                style={{
-                  display: 'block',
-                  fontWeight: 'bold',
-                  fontSize: '0.9rem',
-                  marginBottom: '0.35rem',
-                  color: '#17253b'
-                }}
-              >
-                الفرع القانوني المستهدف:
-              </label>
-              <select
-                value={importBranchId}
-                onChange={(e) => setImportBranchId(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '0.5rem',
-                  borderRadius: '5px',
-                  border: '1px solid #9ca3af',
-                  fontSize: '0.92rem',
-                  backgroundColor: '#ffffff'
-                }}
-              >
-                {data.categories.map((cat) => {
-                  const parent = cat.parentId
-                    ? data.categories.find((p) => p.id === cat.parentId)
-                    : null;
-                  return (
-                    <option key={cat.id} value={cat.id}>
-                      {parent ? `${parent.name} — ${cat.name}` : cat.name}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-
-            {/* أزرار اختيار ملف واحد أو مجموعة ملفات أو مجلد كامل */}
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: '0.5rem',
-                marginBottom: '0.85rem'
-              }}
-            >
-              <input
-                ref={singleFileInputRef}
-                type="file"
-                accept=".docx,.pdf,.txt"
-                onChange={(e) => {
-                  setImportMode('single');
-                  handleSingleFileSelect(e);
-                }}
-                style={{ display: 'none' }}
-              />
-              <button
-                type="button"
-                disabled={isImportingFile}
-                onClick={() => singleFileInputRef.current?.click()}
-                style={actionBtnStyle('#17253b')}
-              >
-                اختيار كتاب واحد (Word / PDF / TXT)
-              </button>
-
-              <input
-                ref={multiFilesInputRef}
-                type="file"
-                multiple
-                accept=".docx,.pdf,.txt,.json"
-                onChange={handleBatchFilesSelect}
-                style={{ display: 'none' }}
-              />
-              <button
-                type="button"
-                disabled={isImportingFile}
-                onClick={() => multiFilesInputRef.current?.click()}
-                style={actionBtnStyle('#1f513f')}
-              >
-                إضافة عدة كتب دفعة واحدة
-              </button>
-
-              <input
-                ref={folderInputRef}
-                type="file"
-                multiple
-                onChange={handleBatchFilesSelect}
-                style={{ display: 'none' }}
-              />
-              <button
-                type="button"
-                disabled={isImportingFile}
-                onClick={() => folderInputRef.current?.click()}
-                style={actionBtnStyle('#6b4f1d')}
-              >
-                إضافة مجلد كتب كامل (Folder)
-              </button>
-            </div>
-
-            {isImportingFile && (
-              <div
-                style={{
-                  padding: '0.6rem',
-                  backgroundColor: '#f5efe2',
-                  border: '1px solid #c9b48a',
-                  borderRadius: '5px',
-                  marginBottom: '0.85rem',
-                  fontSize: '0.88rem',
-                  fontWeight: 'bold',
-                  color: '#4a3719'
-                }}
-              >
-                {importProgressText || 'جاري قراءة الملفات واستخراج بيانات الغلاف...'}
-              </div>
-            )}
-
-            {importMode === 'batch' && batchQueue.length > 0 ? (
-              <div>
-                <div style={{ fontSize: '0.9rem', fontWeight: 'bold', marginBottom: '0.5rem' }}>
-                  الكتب المستخرجة من الغلاف ({batchQueue.length}):
-                </div>
-                <div
-                  style={{
-                    maxHeight: '240px',
-                    overflowY: 'auto',
-                    border: '1px solid #d1d5db',
-                    borderRadius: '5px',
-                    marginBottom: '0.85rem',
-                    backgroundColor: '#ffffff'
-                  }}
-                >
-                  {batchQueue.map((item) => (
-                    <div
-                      key={item.id}
-                      style={{
-                        padding: '0.5rem 0.7rem',
-                        borderBottom: '1px solid #e5e7eb',
-                        fontSize: '0.86rem'
-                      }}
-                    >
-                      <strong>{item.title}</strong> — المؤلف: {item.author} — الطبعة:{' '}
-                      {item.edition}
-                    </div>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={handleSaveBatchBooks}
-                  style={{
-                    width: '100%',
-                    padding: '0.65rem',
-                    backgroundColor: '#17253b',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '5px',
-                    fontWeight: 'bold',
-                    cursor: 'pointer'
-                  }}
-                >
-                  اعتماد وإدراج جميع الكتب ({batchQueue.length}) في الفرع المختار
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleSaveSingleBook} style={{ display: 'grid', gap: '0.6rem' }}>
-                {detectedMeta && (
-                  <div
-                    style={{
-                      backgroundColor: '#f8f3e6',
-                      border: '1px solid #d6c59d',
-                      borderRadius: '5px',
-                      padding: '0.55rem 0.75rem',
-                      fontSize: '0.85rem',
-                      color: '#231f1a'
-                    }}
-                  >
-                    <strong>البيانات المستخرجة من الغلاف:</strong> المؤلف: {detectedMeta.author} |
-                    الطبعة: {detectedMeta.edition} | الناشر: {detectedMeta.publisher} (
-                    {detectedMeta.year})
-                  </div>
-                )}
-
-                <input
-                  type="text"
-                  required
-                  value={singleTitle}
-                  onChange={(e) => setSingleTitle(e.target.value)}
-                  placeholder="عنوان الكتاب (يُستخرج تلقائياً من الغلاف أو اسم الملف)"
-                  style={{
-                    padding: '0.5rem',
-                    borderRadius: '5px',
-                    border: '1px solid #9ca3af',
-                    backgroundColor: '#ffffff'
-                  }}
-                />
-
-                <textarea
-                  rows={7}
-                  required
-                  value={singleRawText}
-                  onChange={(e) => setSingleRawText(e.target.value)}
-                  placeholder="نص الكتاب (يُملأ تلقائياً عند اختيار الملف، أو الصق النص هنا ليتعرف على العنوان والمؤلف والطبعة من الغلاف)..."
-                  style={{
-                    padding: '0.5rem',
-                    borderRadius: '5px',
-                    border: '1px solid #9ca3af',
-                    backgroundColor: '#ffffff',
-                    resize: 'vertical'
-                  }}
-                />
-
-                <button
-                  type="submit"
-                  style={{
-                    padding: '0.62rem',
-                    backgroundColor: '#17253b',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '5px',
-                    fontWeight: 'bold',
-                    cursor: 'pointer'
-                  }}
-                >
-                  حفظ الكتاب في الفرع المختار
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* نافذة البحث الشامل */}
-      {showGlobalSearch && (
-        <div style={modalOverlayStyle}>
-          <div
-            style={{
-              ...modalBoxStyle,
-              width: '820px',
-              maxHeight: '85vh',
-              display: 'flex',
-              flexDirection: 'column'
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                borderBottom: '1px solid #d1d5db',
-                paddingBottom: '0.6rem',
-                marginBottom: '0.8rem'
-              }}
-            >
-              <h3 style={{ margin: 0, color: '#17253b' }}>البحث الشامل في الكتب والأحكام</h3>
-              <button onClick={() => setShowGlobalSearch(false)} style={closeBtnStyle}>
-                إغلاق ×
-              </button>
-            </div>
-
-            <form
-              onSubmit={runGlobalSearch}
-              style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.85rem' }}
-            >
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="أدخل كلمة أو عبارة للبحث في كافة الصفحات..."
-                autoFocus
-                style={{
-                  flex: 1,
-                  padding: '0.52rem 0.75rem',
-                  borderRadius: '5px',
-                  border: '1px solid #9ca3af',
-                  fontSize: '0.94rem',
-                  backgroundColor: '#ffffff'
-                }}
-              />
-              <select
-                value={searchScope}
-                onChange={(e) => setSearchScope(e.target.value)}
-                style={{
-                  padding: '0.52rem',
-                  borderRadius: '5px',
-                  border: '1px solid #9ca3af',
-                  backgroundColor: '#ffffff'
-                }}
-              >
-                <option value="ALL">جميع الكتب ({data.books.length})</option>
-                {data.books.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.title}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="submit"
-                style={{
-                  padding: '0.52rem 1.2rem',
-                  backgroundColor: '#17253b',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: '5px',
-                  cursor: 'pointer',
-                  fontWeight: 'bold'
-                }}
-              >
-                بحث
-              </button>
-            </form>
-
-            <div
-              style={{
-                flex: 1,
-                overflowY: 'auto',
-                border: '1px solid #d1d5db',
-                borderRadius: '5px',
-                backgroundColor: '#ffffff'
-              }}
-            >
-              {searchResults.length === 0 ? (
-                <div style={{ padding: '2rem', textAlign: 'center', color: '#4b5563' }}>
-                  أدخل عبارة البحث واضغط "بحث" لعرض النتائج مرتبة بالكتاب ورقم الصفحة.
-                </div>
-              ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
-                  <thead>
-                    <tr
-                      style={{
-                        backgroundColor: '#e5e7eb',
-                        borderBottom: '1px solid #9ca3af',
-                        textAlign: 'right'
-                      }}
-                    >
-                      <th style={{ padding: '0.5rem' }}>المقتطف</th>
-                      <th style={{ padding: '0.5rem', width: '220px' }}>الكتاب</th>
-                      <th style={{ padding: '0.5rem', width: '75px' }}>الصفحة</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {searchResults.map((res) => (
-                      <tr
-                        key={res.id}
-                        onClick={() => {
-                          openBookInTab(res.bookId, res.pageIndex);
-                          setShowGlobalSearch(false);
-                        }}
-                        style={{ borderBottom: '1px solid #e5e7eb', cursor: 'pointer' }}
-                      >
-                        <td style={{ padding: '0.55rem' }}>{res.snippet}</td>
-                        <td style={{ padding: '0.55rem', fontWeight: 'bold', color: '#17253b' }}>
-                          {res.bookTitle}
+                borderRadius: '6
