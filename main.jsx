@@ -468,7 +468,9 @@ export function ShamelaLegalApp() {
     setSingleRawText('');
     setDetectedMeta(null);
     openBookInTab(newBook.id, 0);
-    notify(`تمت إضافة "${newBook.title}" (${newBook.author} - ${newBook.edition}) إلى الفرع المختار.`);
+    notify(
+      `تمت إضافة "${newBook.title}" (${newBook.author} - ${newBook.edition}) إلى الفرع المختار.`
+    );
   }
 
   function handleSaveBatchBooks() {
@@ -1207,74 +1209,4 @@ export function ShamelaLegalApp() {
                     A+
                   </button>
                   <select
-                    value={themeMode}
-                    onChange={(e) => setThemeMode(e.target.value)}
-                    style={{
-                      padding: '0.32rem',
-                      borderRadius: '4px',
-                      border: '1px solid #9ca3af',
-                      fontSize: '0.84rem',
-                      backgroundColor: '#ffffff'
-                    }}
-                  >
-                    <option value="paper">ورق المكتبة الهادئ</option>
-                    <option value="white">أبيض ناصع</option>
-                    <option value="dark">وضع ليلي</option>
-                  </select>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  flex: 1,
-                  overflowY: 'auto',
-                  padding: '2rem 2.5rem',
-                  backgroundColor: readerColors.bg,
-                  color: readerColors.text,
-                  fontSize: `${fontSize}px`,
-                  lineHeight: 1.95,
-                  whiteSpace: 'pre-wrap'
-                }}
-              >
-                <div style={{ maxWidth: '880px', margin: '0 auto' }}>
-                  {activeBook.pages[activeTab.currentPage]}
-                </div>
-              </div>
-            </>
-          ) : null}
-        </main>
-      </div>
-
-      {showAddBookModal && (
-        <div style={modalOverlayStyle}>
-          <div
-            style={{
-              ...modalBoxStyle,
-              width: '720px',
-              maxHeight: '88vh',
-              overflowY: 'auto'
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                borderBottom: '1px solid #d1d5db',
-                paddingBottom: '0.6rem',
-                marginBottom: '0.85rem'
-              }}
-            >
-              <h3 style={{ margin: 0, color: '#17253b' }}>
-                إضافة كتب إلى الفرع القانوني (استخراج تلقائي للغلاف)
-              </h3>
-              <button onClick={() => setShowAddBookModal(false)} style={closeBtnStyle}>
-                إغلاق ×
-              </button>
-            </div>
-
-            <div
-              style={{
-                backgroundColor: '#f3f4f6',
-                padding: '0.75rem',
-                borderRadius: '6
+                    value={theme
