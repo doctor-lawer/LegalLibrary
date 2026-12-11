@@ -2,12 +2,15 @@ const { app, BrowserWindow } = require('electron');
 const path = require('path');
 
 function createWindow() {
+  const iconPath = path.join(__dirname, 'logo.png');
+
   const mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 960,
     minHeight: 600,
     title: 'المكتبة القانونية',
+    icon: iconPath,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true
