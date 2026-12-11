@@ -2,7 +2,7 @@
   "name": "talaat-legal-library",
   "private": true,
   "version": "1.0.0",
-  "description": "Talaat Legal Library Desktop Application",
+  "description": "Talaat Legal Library Desktop and Android Application",
   "author": "doctor-lawer",
   "type": "module",
   "main": "electronmain.cjs",
@@ -10,13 +10,17 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "dist:win": "vite build && electron-builder --win nsis portable --x64 --publish never"
+    "dist:win": "vite build && electron-builder --win nsis portable --x64 --publish never",
+    "cap:android": "vite build && npx cap sync android && cd android && gradlew.bat assembleDebug"
   },
   "dependencies": {
+    "@capacitor/core": "^6.1.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/cli": "^6.1.2",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
@@ -33,10 +37,12 @@
     "files": [
       "dist/**/*",
       "electronmain.cjs",
+      "logo.png",
       "package.json"
     ],
     "publish": null,
     "win": {
+      "icon": "logo.png",
       "target": [
         "nsis",
         "portable"
