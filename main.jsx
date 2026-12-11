@@ -2,13 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom/client';
 import * as mammoth from 'mammoth';
 import * as pdfjsLib from 'pdfjs-dist';
+import Tesseract from 'tesseract.js';
 
-// إعداد عامل قراءة PDF ليعمل محلياً دون إنترنت
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
 
 const STORAGE_KEY = 'talaat_shamela_legal_v2';
 
-// بيانات افتراضية تحاكي بنية الكتب والفهارس والصفحات في المكتبة الشاملة
 const INITIAL_LIBRARY = {
   categories: [
     { id: 'cat_civil', name: 'القانون المدني ومبادئه' },
@@ -66,35 +65,31 @@ export function ShamelaLegalApp() {
     }
   });
 
-  // التبويبات المفتوحة حالياً (مثل ألسنة الكتب في المكتبة الشاملة)
   const [openTabs, setOpenTabs] = useState([
     { tabId: 'tab_welcome', type: 'home', title: 'شاشة البداية والفهرس' },
     { tabId: 'tab_book_1', type: 'book', bookId: 'book_1', currentPage: 0 }
   ]);
   const [activeTabId, setActiveTabId] = useState('tab_book_1');
 
-  // حالة الواجهة والأدوات
   const [selectedCategoryId, setSelectedCategoryId] = useState('ALL');
   const [bookFilterQuery, setBookFilterQuery] = useState('');
   const [fontSize, setFontSize] = useState(18);
-  const [themeMode, setThemeMode] = useState('paper'); // paper | white | dark
+  const [themeMode, setThemeMode] = useState('paper');
   const [showCardModal, setShowCardModal] = useState(false);
 
-  // نافذة البحث الشامل المتقدم
   const [showGlobalSearch, setShowGlobalSearch] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [searchScope, setSearchScope] = useState('ALL'); // ALL أو bookId
+  const [searchScope, setSearchScope] = useState('ALL');
   const [searchResults, setSearchResults] = useState([]);
 
-  // نافذة استيراد / إضافة كتاب جديد
   const [showAddBookModal, setShowAddBookModal] = useState(false);
   const [newBookTitle, setNewBookTitle] = useState('');
   const [newBookAuthor, setNewBookAuthor] = useState('');
   const [newBookCategory, setNewBookCategory] = useState('cat_civil');
   const [newBookRawText, setNewBookRawText] = useState('');
   const [isImportingFile, setIsImportingFile] = useState(false);
+  const [importProgressText, setImportProgressText] = useState('');
 
-  // إضافة قسم جديد
   const [newCatName, setNewCatName] = useState('');
   const [toastMsg, setToastMsg] = useState('');
 
@@ -114,7 +109,6 @@ export function ShamelaLegalApp() {
     setTimeout(() => setToastMsg(''), 4000);
   }
 
-  // فتح كتاب في تبويب جديد أو تفعيله إذا كان مفتوحاً
   function openBookInTab(bookId, targetPage = 0) {
     const book = data.books.find((b) => b.id === bookId);
     if (!book) return;
@@ -152,7 +146,6 @@ export function ShamelaLegalApp() {
     );
   }
 
-  // محرك البحث الشامل في جميع الصفحات والكتب
   function runGlobalSearch(e) {
     if (e) e.preventDefault();
     const q = searchTerm.trim();
@@ -168,7 +161,10 @@ export function ShamelaLegalApp() {
           const matchPos = pageText.indexOf(q);
           const start = Math.max(0, matchPos - 45);
           const end = Math.min(pageText.length, matchPos + q.length + 65);
-          const snippet = (start > 0 ? '...' : '') + pageText.slice(start, end) + (end < pageText.length ? '...' : '');
+          const snippet =
+            (start > 0 ? '...' : '') +
+            pageText.slice(start, end) +
+            (end < pageText.length ? '...' : '');
 
           results.push({
             id: `${book.id}_${pageIdx}_${results.length}`,
@@ -185,11 +181,26 @@ export function ShamelaLegalApp() {
     setSearchResults(results);
   }
 
-  // استيراد وقراءة ملفات Word (.docx) أو PDF أو TXT وتحويلها إلى صفحات
+  async function extractScannedPageText(page, pageNum, totalPages) {
+    setImportProgressText(`قراءة صفحة مصورة (OCR عربي) ${pageNum} من ${totalPages}...`);
+    const viewport = page.getViewport({ scale: 1.6 });
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    await page.render({ canvasContext: context, viewport }).promise;
+
+    const {
+      data: { text }
+    } = await Tesseract.recognize(canvas, 'ara');
+    return (text || '').trim();
+  }
+
   async function handleDocumentImport(e) {
     const file = e.target.files?.[0];
     if (!file) return;
     setIsImportingFile(true);
+    setImportProgressText('جاري قراءة الملف...');
 
     try {
       let extractedText = '';
@@ -204,10 +215,17 @@ export function ShamelaLegalApp() {
         const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
         const pagesText = [];
         for (let i = 1; i <= pdf.numPages; i++) {
+          setImportProgressText(`فحص صفحة ${i} من ${pdf.numPages}...`);
           const page = await pdf.getPage(i);
           const textContent = await page.getTextContent();
-          const pageStr = textContent.items.map((item) => item.str).join(' ');
-          pagesText.push(pageStr);
+          const pageStr = textContent.items.map((item) => item.str).join(' ').trim();
+
+          if (pageStr.length >= 20) {
+            pagesText.push(pageStr);
+          } else {
+            const ocrText = await extractScannedPageText(page, i, pdf.numPages);
+            pagesText.push(ocrText || `[صفحة مصورة ${i} - لم يُستخرج نص واضح]`);
+          }
         }
         extractedText = pagesText.join('\n---PAGE_BREAK---\n');
       } else {
@@ -219,20 +237,19 @@ export function ShamelaLegalApp() {
       }
       setNewBookRawText(extractedText);
       notify('تم استخراج النص من الملف بنجاح! راجعه ثم اضغط حفظ الكتاب.');
-    } catch (err) {
-      notify('حدث خطأ أثناء قراءة الملف. تأكد أنه ملف Word (.docx) أو PDF نصي أو TXT.');
+    } catch {
+      notify('حدث خطأ أثناء قراءة الملف. تأكد أنه ملف Word (.docx) أو PDF أو TXT.');
     } finally {
       setIsImportingFile(false);
+      setImportProgressText('');
       e.target.value = '';
     }
   }
 
-  // حفظ الكتاب الجديد وتقسيمه تلقائياً إلى صفحات وفهرس
   function handleCreateBook(e) {
     e.preventDefault();
     if (!newBookTitle.trim() || !newBookRawText.trim()) return;
 
-    // تقسيم النص إلى صفحات (إما بفاصل الصفحات أو كل 1400 حرف كصفحة قياسية في الشاملة)
     let pages = [];
     if (newBookRawText.includes('---PAGE_BREAK---')) {
       pages = newBookRawText
@@ -248,10 +265,12 @@ export function ShamelaLegalApp() {
 
     if (pages.length === 0) pages = [newBookRawText.trim()];
 
-    // استخراج تلقائي لعناوين الفصول أو الأحكام (الأسطر القصيرة أو التي تبدأ بـ الطعن / الباب / المادة)
     const chapters = [];
     pages.forEach((pageContent, idx) => {
-      const lines = pageContent.split('\n').map((l) => l.trim()).filter(Boolean);
+      const lines = pageContent
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
       const heading = lines.find(
         (l) =>
           l.startsWith('الباب') ||
@@ -312,14 +331,22 @@ export function ShamelaLegalApp() {
     if (exists) {
       setData((prev) => ({
         ...prev,
-        bookmarks: prev.bookmarks.filter((b) => !(b.bookId === bookId && b.pageIndex === pageIndex))
+        bookmarks: prev.bookmarks.filter(
+          (b) => !(b.bookId === bookId && b.pageIndex === pageIndex)
+        )
       }));
       notify('تمت إزالة العلامة المرجعية.');
     } else {
       setData((prev) => ({
         ...prev,
         bookmarks: [
-          { id: `bm_${Date.now()}`, bookId, bookTitle, pageIndex, date: new Date().toLocaleDateString('ar-EG') },
+          {
+            id: `bm_${Date.now()}`,
+            bookId,
+            bookTitle,
+            pageIndex,
+            date: new Date().toLocaleDateString('ar-EG')
+          },
           ...prev.bookmarks
         ]
       }));
@@ -357,7 +384,6 @@ export function ShamelaLegalApp() {
     e.target.value = '';
   }
 
-  // تحديد التبويب النشط والكتاب المعروض
   const activeTab = openTabs.find((t) => t.tabId === activeTabId) || openTabs[0];
   const activeBook =
     activeTab?.type === 'book' ? data.books.find((b) => b.id === activeTab.bookId) : null;
@@ -371,7 +397,6 @@ export function ShamelaLegalApp() {
     return matchCat && matchText;
   });
 
-  // ألوان وضع القراءة (ورقي مثل الشاملة / أبيض / ليلي)
   const readerColors = {
     paper: { bg: '#fbf6e9', text: '#2b2113', border: '#e2d5b5' },
     white: { bg: '#ffffff', text: '#0f172a', border: '#cbd5e1' },
@@ -391,7 +416,6 @@ export function ShamelaLegalApp() {
         overflow: 'hidden'
       }}
     >
-      {/* 1. شريط الأدوات العلوي الرئيسي (Toolbar) مثل المكتبة الشاملة */}
       <header
         style={{
           backgroundColor: '#1e293b',
@@ -409,15 +433,24 @@ export function ShamelaLegalApp() {
           <img
             src="./logo.png"
             alt="الشعار"
-            style={{ width: '34px', height: '34px', borderRadius: '6px', backgroundColor: '#fff', padding: '2px' }}
+            style={{
+              width: '34px',
+              height: '34px',
+              borderRadius: '6px',
+              backgroundColor: '#fff',
+              padding: '2px'
+            }}
           />
           <div>
-            <strong style={{ fontSize: '1.05rem', display: 'block' }}>المكتبة القانونية الشاملة</strong>
-            <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>إصدار البحث والفهرسة المتكامل</span>
+            <strong style={{ fontSize: '1.05rem', display: 'block' }}>
+              المكتبة القانونية الشاملة
+            </strong>
+            <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+              إصدار البحث والفهرسة المتكامل
+            </span>
           </div>
         </div>
 
-        {/* أزرار الأدوات الرئيسية */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
           <button onClick={() => setShowGlobalSearch(true)} style={toolbarBtnStyle('#2563eb')}>
             🔍 بحث شامل في الكتب
@@ -440,13 +473,15 @@ export function ShamelaLegalApp() {
             onChange={importBackup}
             style={{ display: 'none' }}
           />
-          <button onClick={() => backupInputRef.current?.click()} style={toolbarBtnStyle('#334155')}>
+          <button
+            onClick={() => backupInputRef.current?.click()}
+            style={toolbarBtnStyle('#334155')}
+          >
             📂 استيراد نسخة
           </button>
         </div>
       </header>
 
-      {/* شريط التنبيهات */}
       {toastMsg && (
         <div
           style={{
@@ -463,7 +498,6 @@ export function ShamelaLegalApp() {
         </div>
       )}
 
-      {/* 2. شريط التبويبات المتعددة (Tabs Bar) */}
       <div
         style={{
           backgroundColor: '#cbd5e1',
@@ -477,8 +511,10 @@ export function ShamelaLegalApp() {
       >
         {openTabs.map((tab) => {
           const isCurrent = tab.tabId === activeTabId;
-          const tabBook = tab.type === 'book' ? data.books.find((b) => b.id === tab.bookId) : null;
-          const label = tab.type === 'home' ? '📚 شاشة الكتب والأقسام' : `📖 ${tabBook?.title || 'كتاب'}`;
+          const tabBook =
+            tab.type === 'book' ? data.books.find((b) => b.id === tab.bookId) : null;
+          const label =
+            tab.type === 'home' ? '📚 شاشة الكتب والأقسام' : `📖 ${tabBook?.title || 'كتاب'}`;
 
           return (
             <div
@@ -521,9 +557,14 @@ export function ShamelaLegalApp() {
         })}
       </div>
 
-      {/* 3. جسم التطبيق الرئيسي (يمين: شجرة الأقسام أو فهرس الكتاب | يسار: شاشة العرض والقراءة) */}
-      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '310px 1fr', overflow: 'hidden' }}>
-        {/* العمود الأيمن: شجرة الفهرسة (تتغير حسب التبويب المفتوح كما في الشاملة) */}
+      <div
+        style={{
+          flex: 1,
+          display: 'grid',
+          gridTemplateColumns: '310px 1fr',
+          overflow: 'hidden'
+        }}
+      >
         <aside
           style={{
             backgroundColor: '#f8fafc',
@@ -535,7 +576,13 @@ export function ShamelaLegalApp() {
         >
           {activeTab.type === 'home' ? (
             <>
-              <div style={{ padding: '0.75rem', borderBottom: '1px solid #cbd5e1', backgroundColor: '#f1f5f9' }}>
+              <div
+                style={{
+                  padding: '0.75rem',
+                  borderBottom: '1px solid #cbd5e1',
+                  backgroundColor: '#f1f5f9'
+                }}
+              >
                 <strong style={{ fontSize: '0.95rem' }}>🗂️ شجرة الأقسام والتصنيفات</strong>
               </div>
               <div style={{ flex: 1, overflowY: 'auto', padding: '0.5rem' }}>
@@ -558,10 +605,22 @@ export function ShamelaLegalApp() {
                   );
                 })}
 
-                {/* قسم العلامات المرجعية المحفوظة */}
                 {data.bookmarks.length > 0 && (
-                  <div style={{ marginTop: '1rem', borderTop: '1px solid #cbd5e1', paddingTop: '0.6rem' }}>
-                    <strong style={{ fontSize: '0.85rem', color: '#b45309', display: 'block', marginBottom: '0.4rem' }}>
+                  <div
+                    style={{
+                      marginTop: '1rem',
+                      borderTop: '1px solid #cbd5e1',
+                      paddingTop: '0.6rem'
+                    }}
+                  >
+                    <strong
+                      style={{
+                        fontSize: '0.85rem',
+                        color: '#b45309',
+                        display: 'block',
+                        marginBottom: '0.4rem'
+                      }}
+                    >
                       🔖 العلامات المرجعية المحفوظة:
                     </strong>
                     {data.bookmarks.map((bm) => (
@@ -585,38 +644,65 @@ export function ShamelaLegalApp() {
                 )}
               </div>
 
-              {/* إضافة قسم جديد */}
               <form
                 onSubmit={handleAddCategory}
-                style={{ padding: '0.6rem', borderTop: '1px solid #cbd5e1', display: 'flex', gap: '0.3rem' }}
+                style={{
+                  padding: '0.6rem',
+                  borderTop: '1px solid #cbd5e1',
+                  display: 'flex',
+                  gap: '0.3rem'
+                }}
               >
                 <input
                   type="text"
                   value={newCatName}
                   onChange={(e) => setNewCatName(e.target.value)}
                   placeholder="اسم قسم قانوني جديد..."
-                  style={{ flex: 1, padding: '0.35rem 0.5rem', borderRadius: '4px', border: '1px solid #94a3b8', fontSize: '0.82rem' }}
+                  style={{
+                    flex: 1,
+                    padding: '0.35rem 0.5rem',
+                    borderRadius: '4px',
+                    border: '1px solid #94a3b8',
+                    fontSize: '0.82rem'
+                  }}
                 />
                 <button
                   type="submit"
-                  style={{ padding: '0.35rem 0.6rem', backgroundColor: '#1e293b', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.82rem' }}
+                  style={{
+                    padding: '0.35rem 0.6rem',
+                    backgroundColor: '#1e293b',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: '4px',
+                    cursor: 'pointer',
+                    fontSize: '0.82rem'
+                  }}
                 >
                   + قسم
                 </button>
               </form>
             </>
           ) : (
-            /* شجرة فهرس الكتاب المفتوح حالياً (الأبواب والفصول) */
             <>
-              <div style={{ padding: '0.75rem', borderBottom: '1px solid #cbd5e1', backgroundColor: '#f1f5f9' }}>
-                <strong style={{ fontSize: '0.92rem', display: 'block' }}>📑 فهرس موضوعات الكتاب</strong>
+              <div
+                style={{
+                  padding: '0.75rem',
+                  borderBottom: '1px solid #cbd5e1',
+                  backgroundColor: '#f1f5f9'
+                }}
+              >
+                <strong style={{ fontSize: '0.92rem', display: 'block' }}>
+                  📑 فهرس موضوعات الكتاب
+                </strong>
                 <span style={{ fontSize: '0.78rem', color: '#475569' }}>{activeBook?.title}</span>
               </div>
               <div style={{ flex: 1, overflowY: 'auto', padding: '0.5rem' }}>
                 {activeBook?.chapters.map((ch) => (
                   <div
                     key={ch.id}
-                    onClick={() => updateTabPage(activeTab.tabId, ch.pageIndex, activeBook.pages.length)}
+                    onClick={() =>
+                      updateTabPage(activeTab.tabId, ch.pageIndex, activeBook.pages.length)
+                    }
                     style={treeItemStyle(activeTab.currentPage === ch.pageIndex)}
                   >
                     📄 {ch.title}
@@ -627,12 +713,25 @@ export function ShamelaLegalApp() {
           )}
         </aside>
 
-        {/* العمود الأيسر: مساحة العمل الرئيسية */}
-        <main style={{ backgroundColor: '#ffffff', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <main
+          style={{
+            backgroundColor: '#ffffff',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden'
+          }}
+        >
           {activeTab.type === 'home' ? (
-            /* شاشة اختيار الكتب والمراجع */
             <div style={{ padding: '1rem', overflowY: 'auto', flex: 1 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '0.75rem' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '1rem',
+                  gap: '0.75rem'
+                }}
+              >
                 <h2 style={{ margin: 0, fontSize: '1.15rem' }}>
                   قائمة الكتب والأحكام ({filteredBooks.length})
                 </h2>
@@ -641,13 +740,25 @@ export function ShamelaLegalApp() {
                   value={bookFilterQuery}
                   onChange={(e) => setBookFilterQuery(e.target.value)}
                   placeholder="تصفية الكتب بالعنوان أو المؤلف..."
-                  style={{ width: '280px', padding: '0.45rem 0.75rem', borderRadius: '6px', border: '1px solid #94a3b8' }}
+                  style={{
+                    width: '280px',
+                    padding: '0.45rem 0.75rem',
+                    borderRadius: '6px',
+                    border: '1px solid #94a3b8'
+                  }}
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '0.85rem' }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
+                  gap: '0.85rem'
+                }}
+              >
                 {filteredBooks.map((book) => {
-                  const catName = data.categories.find((c) => c.id === book.categoryId)?.name || 'عام';
+                  const catName =
+                    data.categories.find((c) => c.id === book.categoryId)?.name || 'عام';
                   return (
                     <div
                       key={book.id}
@@ -657,14 +768,27 @@ export function ShamelaLegalApp() {
                         borderRadius: '8px',
                         padding: '0.9rem',
                         backgroundColor: '#f8fafc',
-                        cursor: 'pointer',
-                        transition: 'border-color 0.15s'
+                        cursor: 'pointer'
                       }}
                     >
-                      <div style={{ fontSize: '0.75rem', color: '#2563eb', fontWeight: 'bold', marginBottom: '0.25rem' }}>
+                      <div
+                        style={{
+                          fontSize: '0.75rem',
+                          color: '#2563eb',
+                          fontWeight: 'bold',
+                          marginBottom: '0.25rem'
+                        }}
+                      >
                         {catName}
                       </div>
-                      <div style={{ fontWeight: 'bold', fontSize: '1rem', marginBottom: '0.35rem', color: '#0f172a' }}>
+                      <div
+                        style={{
+                          fontWeight: 'bold',
+                          fontSize: '1rem',
+                          marginBottom: '0.35rem',
+                          color: '#0f172a'
+                        }}
+                      >
                         📕 {book.title}
                       </div>
                       <div style={{ fontSize: '0.82rem', color: '#475569' }}>
@@ -676,9 +800,7 @@ export function ShamelaLegalApp() {
               </div>
             </div>
           ) : activeBook ? (
-            /* شاشة قراءة الكتاب وتقليب الصفحات (مطابقة لمتصفح الكتب في الشاملة) */
             <>
-              {/* شريط التحكم في الكتاب والصفحات */}
               <div
                 style={{
                   backgroundColor: '#f1f5f9',
@@ -691,7 +813,6 @@ export function ShamelaLegalApp() {
                   gap: '0.5rem'
                 }}
               >
-                {/* أزرار التنقل بين الصفحات */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                   <button
                     onClick={() => updateTabPage(activeTab.tabId, 0, activeBook.pages.length)}
@@ -702,7 +823,9 @@ export function ShamelaLegalApp() {
                     ⏮️ الأولى
                   </button>
                   <button
-                    onClick={() => updateTabPage(activeTab.tabId, activeTab.currentPage - 1, activeBook.pages.length)}
+                    onClick={() =>
+                      updateTabPage(activeTab.tabId, activeTab.currentPage - 1, activeBook.pages.length)
+                    }
                     disabled={activeTab.currentPage === 0}
                     style={navBtnStyle}
                   >
@@ -714,14 +837,22 @@ export function ShamelaLegalApp() {
                   </span>
 
                   <button
-                    onClick={() => updateTabPage(activeTab.tabId, activeTab.currentPage + 1, activeBook.pages.length)}
+                    onClick={() =>
+                      updateTabPage(activeTab.tabId, activeTab.currentPage + 1, activeBook.pages.length)
+                    }
                     disabled={activeTab.currentPage >= activeBook.pages.length - 1}
                     style={navBtnStyle}
                   >
                     التالية ▶️
                   </button>
                   <button
-                    onClick={() => updateTabPage(activeTab.tabId, activeBook.pages.length - 1, activeBook.pages.length)}
+                    onClick={() =>
+                      updateTabPage(
+                        activeTab.tabId,
+                        activeBook.pages.length - 1,
+                        activeBook.pages.length
+                      )
+                    }
                     disabled={activeTab.currentPage >= activeBook.pages.length - 1}
                     style={navBtnStyle}
                     title="الصفحة الأخيرة"
@@ -730,24 +861,36 @@ export function ShamelaLegalApp() {
                   </button>
                 </div>
 
-                {/* أدوات القراءة: حجم الخط، الخلفية، العلامة المرجعية */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                   <button
-                    onClick={() => toggleBookmark(activeBook.id, activeBook.title, activeTab.currentPage)}
+                    onClick={() =>
+                      toggleBookmark(activeBook.id, activeBook.title, activeTab.currentPage)
+                    }
                     style={{ ...navBtnStyle, backgroundColor: '#fef3c7', borderColor: '#f59e0b' }}
                   >
                     🔖 علامة مرجعية
                   </button>
-                  <button onClick={() => setFontSize((f) => Math.max(14, f - 2))} style={navBtnStyle}>
+                  <button
+                    onClick={() => setFontSize((f) => Math.max(14, f - 2))}
+                    style={navBtnStyle}
+                  >
                     A-
                   </button>
-                  <button onClick={() => setFontSize((f) => Math.min(30, f + 2))} style={navBtnStyle}>
+                  <button
+                    onClick={() => setFontSize((f) => Math.min(30, f + 2))}
+                    style={navBtnStyle}
+                  >
                     A+
                   </button>
                   <select
                     value={themeMode}
                     onChange={(e) => setThemeMode(e.target.value)}
-                    style={{ padding: '0.3rem', borderRadius: '4px', border: '1px solid #94a3b8', fontSize: '0.82rem' }}
+                    style={{
+                      padding: '0.3rem',
+                      borderRadius: '4px',
+                      border: '1px solid #94a3b8',
+                      fontSize: '0.82rem'
+                    }}
                   >
                     <option value="paper">خلفية ورقية (الشاملة)</option>
                     <option value="white">خلفية بيضاء</option>
@@ -756,7 +899,6 @@ export function ShamelaLegalApp() {
                 </div>
               </div>
 
-              {/* منطقة عرض نص الصفحة */}
               <div
                 style={{
                   flex: 1,
@@ -778,23 +920,50 @@ export function ShamelaLegalApp() {
         </main>
       </div>
 
-      {/* 4. نافذة البحث الشامل المتقدم (Modal) */}
       {showGlobalSearch && (
         <div style={modalOverlayStyle}>
-          <div style={{ ...modalBoxStyle, width: '820px', maxHeight: '85vh', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #cbd5e1', paddingBottom: '0.6rem', marginBottom: '0.8rem' }}>
+          <div
+            style={{
+              ...modalBoxStyle,
+              width: '820px',
+              maxHeight: '85vh',
+              display: 'flex',
+              flexDirection: 'column'
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                borderBottom: '1px solid #cbd5e1',
+                paddingBottom: '0.6rem',
+                marginBottom: '0.8rem'
+              }}
+            >
               <h3 style={{ margin: 0 }}>🔍 محرك البحث الشامل في نصوص الكتب والأحكام</h3>
-              <button onClick={() => setShowGlobalSearch(false)} style={closeBtnStyle}>إغلاق ×</button>
+              <button onClick={() => setShowGlobalSearch(false)} style={closeBtnStyle}>
+                إغلاق ×
+              </button>
             </div>
 
-            <form onSubmit={runGlobalSearch} style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.85rem' }}>
+            <form
+              onSubmit={runGlobalSearch}
+              style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.85rem' }}
+            >
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="اكتب الكلمة أو العبارة القانونية للبحث في كافة الصفحات..."
                 autoFocus
-                style={{ flex: 1, padding: '0.55rem 0.75rem', borderRadius: '6px', border: '1px solid #64748b', fontSize: '0.95rem' }}
+                style={{
+                  flex: 1,
+                  padding: '0.55rem 0.75rem',
+                  borderRadius: '6px',
+                  border: '1px solid #64748b',
+                  fontSize: '0.95rem'
+                }}
               />
               <select
                 value={searchScope}
@@ -803,18 +972,35 @@ export function ShamelaLegalApp() {
               >
                 <option value="ALL">بحث في جميع الكتب ({data.books.length})</option>
                 {data.books.map((b) => (
-                  <option key={b.id} value={b.id}>{b.title}</option>
+                  <option key={b.id} value={b.id}>
+                    {b.title}
+                  </option>
                 ))}
               </select>
               <button
                 type="submit"
-                style={{ padding: '0.55rem 1.2rem', backgroundColor: '#2563eb', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
+                style={{
+                  padding: '0.55rem 1.2rem',
+                  backgroundColor: '#2563eb',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  fontWeight: 'bold'
+                }}
               >
                 بحث
               </button>
             </form>
 
-            <div style={{ flex: 1, overflowY: 'auto', border: '1px solid #cbd5e1', borderRadius: '6px' }}>
+            <div
+              style={{
+                flex: 1,
+                overflowY: 'auto',
+                border: '1px solid #cbd5e1',
+                borderRadius: '6px'
+              }}
+            >
               {searchResults.length === 0 ? (
                 <div style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>
                   أدخل عبارة البحث واضغط "بحث" لعرض النتائج مرتبة بالكتاب ورقم الصفحة.
@@ -822,7 +1008,13 @@ export function ShamelaLegalApp() {
               ) : (
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
                   <thead>
-                    <tr style={{ backgroundColor: '#f1f5f9', borderBottom: '1px solid #cbd5e1', textAlign: 'right' }}>
+                    <tr
+                      style={{
+                        backgroundColor: '#f1f5f9',
+                        borderBottom: '1px solid #cbd5e1',
+                        textAlign: 'right'
+                      }}
+                    >
                       <th style={{ padding: '0.5rem' }}>النتيجة والمقتطف</th>
                       <th style={{ padding: '0.5rem', width: '210px' }}>الكتاب / المرجع</th>
                       <th style={{ padding: '0.5rem', width: '70px' }}>الصفحة</th>
@@ -839,7 +1031,9 @@ export function ShamelaLegalApp() {
                         style={{ borderBottom: '1px solid #e2e8f0', cursor: 'pointer' }}
                       >
                         <td style={{ padding: '0.55rem', color: '#1e293b' }}>{res.snippet}</td>
-                        <td style={{ padding: '0.55rem', fontWeight: 'bold', color: '#2563eb' }}>{res.bookTitle}</td>
+                        <td style={{ padding: '0.55rem', fontWeight: 'bold', color: '#2563eb' }}>
+                          {res.bookTitle}
+                        </td>
                         <td style={{ padding: '0.55rem', textAlign: 'center' }}>{res.pageNumber}</td>
                       </tr>
                     ))}
@@ -851,16 +1045,34 @@ export function ShamelaLegalApp() {
         </div>
       )}
 
-      {/* 5. نافذة استيراد وإضافة كتاب (Word / PDF / TXT) */}
       {showAddBookModal && (
         <div style={modalOverlayStyle}>
           <div style={{ ...modalBoxStyle, width: '650px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #cbd5e1', paddingBottom: '0.6rem', marginBottom: '0.8rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                borderBottom: '1px solid #cbd5e1',
+                paddingBottom: '0.6rem',
+                marginBottom: '0.8rem'
+              }}
+            >
               <h3 style={{ margin: 0 }}>📥 استيراد كتاب أو حكم (Word / PDF / نص)</h3>
-              <button onClick={() => setShowAddBookModal(false)} style={closeBtnStyle}>إغلاق ×</button>
+              <button onClick={() => setShowAddBookModal(false)} style={closeBtnStyle}>
+                إغلاق ×
+              </button>
             </div>
 
-            <div style={{ marginBottom: '0.8rem', padding: '0.7rem', backgroundColor: '#f0fdf4', border: '1px dashed #16a34a', borderRadius: '6px' }}>
+            <div
+              style={{
+                marginBottom: '0.8rem',
+                padding: '0.7rem',
+                backgroundColor: '#f0fdf4',
+                border: '1px dashed #16a34a',
+                borderRadius: '6px'
+              }}
+            >
               <input
                 ref={docFileInputRef}
                 type="file"
@@ -872,150 +1084,6 @@ export function ShamelaLegalApp() {
                 type="button"
                 onClick={() => docFileInputRef.current?.click()}
                 disabled={isImportingFile}
-                style={{ padding: '0.45rem 0.9rem', backgroundColor: '#16a34a', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
-              >
-                {isImportingFile ? 'جاري استخراج النص...' : '📄 اختر ملف Word (.docx) أو PDF أو TXT من جهازك'}
-              </button>
-              <span style={{ fontSize: '0.8rem', color: '#166534', marginRight: '0.6rem' }}>
-                سيتم سحب النص وتقسيمه لصفحات وفهرس تلقائياً
-              </span>
-            </div>
-
-            <form onSubmit={handleCreateBook} style={{ display: 'grid', gap: '0.6rem' }}>
-              <input
-                type="text"
-                required
-                value={newBookTitle}
-                onChange={(e) => setNewBookTitle(e.target.value)}
-                placeholder="عنوان الكتاب أو مجموعة الأحكام"
-                style={{ padding: '0.5rem', borderRadius: '6px', border: '1px solid #94a3b8' }}
-              />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-                <input
-                  type="text"
-                  value={newBookAuthor}
-                  onChange={(e) => setNewBookAuthor(e.target.value)}
-                  placeholder="اسم المؤلف أو المحكمة"
-                  style={{ padding: '0.5rem', borderRadius: '6px', border: '1px solid #94a3b8' }}
-                />
-                <select
-                  value={newBookCategory}
-                  onChange={(e) => setNewBookCategory(e.target.value)}
-                  style={{ padding: '0.5rem', borderRadius: '6px', border: '1px solid #94a3b8' }}
-                >
-                  {data.categories.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-              <textarea
-                rows={8}
-                required
-                value={newBookRawText}
-                onChange={(e) => setNewBookRawText(e.target.value)}
-                placeholder="محتوى الكتاب أو الحكم (يُملأ تلقائياً عند اختيار ملف Word أو PDF، أو يمكنك اللصق هنا مباشرة)..."
-                style={{ padding: '0.5rem', borderRadius: '6px', border: '1px solid #94a3b8', resize: 'vertical' }}
-              />
-              <button
-                type="submit"
-                style={{ padding: '0.6rem', backgroundColor: '#1e293b', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
-              >
-                حفظ وفهرسة الكتاب في المكتبة
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* 6. بطاقة الكتاب التعريفية (مثل الشاملة) */}
-      {showCardModal && activeBook && (
-        <div style={modalOverlayStyle}>
-          <div style={{ ...modalBoxStyle, width: '480px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #cbd5e1', paddingBottom: '0.5rem', marginBottom: '0.8rem' }}>
-              <h3 style={{ margin: 0 }}>🪪 بطاقة الكتاب</h3>
-              <button onClick={() => setShowCardModal(false)} style={closeBtnStyle}>إغلاق ×</button>
-            </div>
-            <div style={{ lineHeight: 2, fontSize: '0.95rem' }}>
-              <div><strong>عنوان الكتاب:</strong> {activeBook.title}</div>
-              <div><strong>المؤلف / الجهة:</strong> {activeBook.author}</div>
-              <div><strong>الناشر:</strong> {activeBook.publisher}</div>
-              <div><strong>سنة الإصدار:</strong> {activeBook.year}</div>
-              <div><strong>عدد الصفحات:</strong> {activeBook.pages.length} صفحة</div>
-              <div><strong>عدد عناوين الفهرس:</strong> {activeBook.chapters.length} عنوان</div>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// أنماط مساعدة
-function toolbarBtnStyle(bg) {
-  return {
-    backgroundColor: bg,
-    color: '#ffffff',
-    border: '1px solid rgba(255,255,255,0.2)',
-    padding: '0.4rem 0.7rem',
-    borderRadius: '6px',
-    cursor: 'pointer',
-    fontSize: '0.82rem',
-    fontWeight: 'bold'
-  };
-}
-
-function treeItemStyle(active) {
-  return {
-    padding: '0.45rem 0.6rem',
-    borderRadius: '5px',
-    marginBottom: '0.25rem',
-    cursor: 'pointer',
-    fontSize: '0.85rem',
-    backgroundColor: active ? '#1e293b' : 'transparent',
-    color: active ? '#ffffff' : '#0f172a',
-    fontWeight: active ? 'bold' : 'normal'
-  };
-}
-
-const navBtnStyle = {
-  padding: '0.3rem 0.6rem',
-  backgroundColor: '#ffffff',
-  border: '1px solid #94a3b8',
-  borderRadius: '4px',
-  cursor: 'pointer',
-  fontSize: '0.82rem'
-};
-
-const modalOverlayStyle = {
-  position: 'fixed',
-  inset: 0,
-  backgroundColor: 'rgba(15, 23, 42, 0.65)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  zIndex: 1000,
-  padding: '1rem'
-};
-
-const modalBoxStyle = {
-  backgroundColor: '#ffffff',
-  borderRadius: '10px',
-  padding: '1.1rem',
-  boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)'
-};
-
-const closeBtnStyle = {
-  backgroundColor: '#fee2e2',
-  color: '#b91c1c',
-  border: '1px solid #fca5a5',
-  borderRadius: '5px',
-  padding: '0.25rem 0.6rem',
-  cursor: 'pointer',
-  fontWeight: 'bold'
-};
-
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <ShamelaLegalApp />
-  </React.StrictMode>
-);
+                style={{
+                  padding: '0.45rem 0.9rem',
+                  backgroundColor: '#16
