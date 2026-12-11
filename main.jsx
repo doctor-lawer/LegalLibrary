@@ -248,3 +248,1032 @@ export function ShamelaLegalApp() {
 
   function handleCreateBook(e) {
     e.preventDefault();
+    if (!newBookTitle.trim() || !newBookRawText.trim()) return;
+
+    let pages = [];
+    if (newBookRawText.includes('---PAGE_BREAK---')) {
+      pages = newBookRawText
+        .split('---PAGE_BREAK---')
+        .map((p) => p.trim())
+        .filter(Boolean);
+    } else {
+      const chunkSize = 1400;
+      for (let i = 0; i < newBookRawText.length; i += chunkSize) {
+        pages.push(newBookRawText.slice(i, i + chunkSize).trim());
+      }
+    }
+
+    if (pages.length === 0) pages = [newBookRawText.trim()];
+
+    const chapters = [];
+    pages.forEach((pageContent, idx) => {
+      const lines = pageContent
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const heading = lines.find(
+        (l) =>
+          l.startsWith('الباب') ||
+          l.startsWith('الفصل') ||
+          l.startsWith('المادة') ||
+          l.startsWith('الطعن') ||
+          l.startsWith('مبدأ') ||
+          (l.length > 5 && l.length < 65)
+      );
+      if (heading) {
+        chapters.push({
+          id: `ch_${Date.now()}_${idx}`,
+          title: `${heading} (ص ${idx + 1})`,
+          pageIndex: idx
+        });
+      }
+    });
+
+    if (chapters.length === 0) {
+      chapters.push({ id: `ch_${Date.now()}_0`, title: 'بداية الكتاب / المرجع', pageIndex: 0 });
+    }
+
+    const newBook = {
+      id: `book_${Date.now()}`,
+      categoryId: newBookCategory,
+      title: newBookTitle.trim(),
+      author: newBookAuthor.trim() || 'غير محدد',
+      publisher: 'إدخال محلي',
+      year: new Date().getFullYear().toString(),
+      chapters,
+      pages
+    };
+
+    setData((prev) => ({
+      ...prev,
+      books: [newBook, ...prev.books]
+    }));
+
+    setShowAddBookModal(false);
+    setNewBookTitle('');
+    setNewBookAuthor('');
+    setNewBookRawText('');
+    openBookInTab(newBook.id, 0);
+    notify(`تم إدراج "${newBook.title}" في المكتبة (${pages.length} صفحة).`);
+  }
+
+  function handleAddCategory(e) {
+    e.preventDefault();
+    if (!newCatName.trim()) return;
+    const cat = { id: `cat_${Date.now()}`, name: newCatName.trim() };
+    setData((prev) => ({ ...prev, categories: [...prev.categories, cat] }));
+    setNewCatName('');
+    notify(`تمت إضافة القسم: ${cat.name}`);
+  }
+
+  function toggleBookmark(bookId, bookTitle, pageIndex) {
+    const exists = data.bookmarks.some((b) => b.bookId === bookId && b.pageIndex === pageIndex);
+    if (exists) {
+      setData((prev) => ({
+        ...prev,
+        bookmarks: prev.bookmarks.filter(
+          (b) => !(b.bookId === bookId && b.pageIndex === pageIndex)
+        )
+      }));
+      notify('تمت إزالة العلامة المرجعية.');
+    } else {
+      setData((prev) => ({
+        ...prev,
+        bookmarks: [
+          {
+            id: `bm_${Date.now()}`,
+            bookId,
+            bookTitle,
+            pageIndex,
+            date: new Date().toLocaleDateString('ar-EG')
+          },
+          ...prev.bookmarks
+        ]
+      }));
+      notify(`تم حفظ علامة مرجعية في: ${bookTitle} - صفحة ${pageIndex + 1}`);
+    }
+  }
+
+  function exportBackup() {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `shamela-legal-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify('تم تصدير قاعدة بيانات المكتبة بالكامل (JSON).');
+  }
+
+  function importBackup(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        if (parsed.categories && parsed.books) {
+          setData(parsed);
+          notify('تم استيراد قاعدة البيانات بنجاح!');
+        }
+      } catch {
+        notify('ملف النسخة الاحتياطية غير صالح.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  }
+
+  const activeTab = openTabs.find((t) => t.tabId === activeTabId) || openTabs[0];
+  const activeBook =
+    activeTab?.type === 'book' ? data.books.find((b) => b.id === activeTab.bookId) : null;
+
+  const filteredBooks = data.books.filter((b) => {
+    const matchCat = selectedCategoryId === 'ALL' || b.categoryId === selectedCategoryId;
+    const matchText =
+      !bookFilterQuery.trim() ||
+      b.title.includes(bookFilterQuery.trim()) ||
+      b.author.includes(bookFilterQuery.trim());
+    return matchCat && matchText;
+  });
+
+  const readerColors = {
+    paper: { bg: '#fbf6e9', text: '#2b2113', border: '#e2d5b5' },
+    white: { bg: '#ffffff', text: '#0f172a', border: '#cbd5e1' },
+    dark: { bg: '#1e293b', text: '#f1f5f9', border: '#334155' }
+  }[themeMode];
+
+  return (
+    <div
+      dir="rtl"
+      style={{
+        fontFamily: 'Tahoma, "Segoe UI", Arial, sans-serif',
+        backgroundColor: '#e2e8f0',
+        color: '#0f172a',
+        height: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden'
+      }}
+    >
+      <header
+        style={{
+          backgroundColor: '#1e293b',
+          color: '#ffffff',
+          padding: '0.45rem 0.85rem',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '0.5rem',
+          borderBottom: '2px solid #0f172a'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <img
+            src="./logo.png"
+            alt="الشعار"
+            style={{
+              width: '34px',
+              height: '34px',
+              borderRadius: '6px',
+              backgroundColor: '#fff',
+              padding: '2px'
+            }}
+          />
+          <div>
+            <strong style={{ fontSize: '1.05rem', display: 'block' }}>
+              المكتبة القانونية الشاملة
+            </strong>
+            <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+              إصدار البحث والفهرسة المتكامل
+            </span>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+          <button onClick={() => setShowGlobalSearch(true)} style={toolbarBtnStyle('#2563eb')}>
+            🔍 بحث شامل في الكتب
+          </button>
+          <button onClick={() => setShowAddBookModal(true)} style={toolbarBtnStyle('#059669')}>
+            📥 استيراد كتاب (Word / PDF / نص)
+          </button>
+          {activeBook && (
+            <button onClick={() => setShowCardModal(true)} style={toolbarBtnStyle('#475569')}>
+              🪪 بطاقة الكتاب
+            </button>
+          )}
+          <button onClick={exportBackup} style={toolbarBtnStyle('#334155')}>
+            💾 تصدير قاعدة البيانات
+          </button>
+          <input
+            ref={backupInputRef}
+            type="file"
+            accept=".json"
+            onChange={importBackup}
+            style={{ display: 'none' }}
+          />
+          <button
+            onClick={() => backupInputRef.current?.click()}
+            style={toolbarBtnStyle('#334155')}
+          >
+            📂 استيراد نسخة
+          </button>
+        </div>
+      </header>
+
+      {toastMsg && (
+        <div
+          style={{
+            backgroundColor: '#fef3c7',
+            color: '#92400e',
+            padding: '0.4rem 1rem',
+            fontSize: '0.88rem',
+            borderBottom: '1px solid #f59e0b',
+            textAlign: 'center',
+            fontWeight: 'bold'
+          }}
+        >
+          {toastMsg}
+        </div>
+      )}
+
+      <div
+        style={{
+          backgroundColor: '#cbd5e1',
+          display: 'flex',
+          alignItems: 'center',
+          padding: '0.3rem 0.5rem 0',
+          gap: '0.25rem',
+          overflowX: 'auto',
+          borderBottom: '1px solid #94a3b8'
+        }}
+      >
+        {openTabs.map((tab) => {
+          const isCurrent = tab.tabId === activeTabId;
+          const tabBook =
+            tab.type === 'book' ? data.books.find((b) => b.id === tab.bookId) : null;
+          const label =
+            tab.type === 'home' ? '📚 شاشة الكتب والأقسام' : `📖 ${tabBook?.title || 'كتاب'}`;
+
+          return (
+            <div
+              key={tab.tabId}
+              onClick={() => setActiveTabId(tab.tabId)}
+              style={{
+                padding: '0.4rem 0.85rem',
+                backgroundColor: isCurrent ? '#ffffff' : '#e2e8f0',
+                color: isCurrent ? '#0f172a' : '#475569',
+                borderTopLeftRadius: '6px',
+                borderTopRightRadius: '6px',
+                border: '1px solid #94a3b8',
+                borderBottom: isCurrent ? '2px solid #ffffff' : '1px solid #94a3b8',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                fontSize: '0.85rem',
+                fontWeight: isCurrent ? 'bold' : 'normal',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              <span>{label}</span>
+              {tab.type !== 'home' && (
+                <span
+                  onClick={(e) => closeTab(e, tab.tabId)}
+                  style={{
+                    color: '#ef4444',
+                    fontWeight: 'bold',
+                    padding: '0 4px',
+                    borderRadius: '4px'
+                  }}
+                  title="إغلاق التبويب"
+                >
+                  ×
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div
+        style={{
+          flex: 1,
+          display: 'grid',
+          gridTemplateColumns: '310px 1fr',
+          overflow: 'hidden'
+        }}
+      >
+        <aside
+          style={{
+            backgroundColor: '#f8fafc',
+            borderLeft: '1px solid #94a3b8',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden'
+          }}
+        >
+          {activeTab.type === 'home' ? (
+            <>
+              <div
+                style={{
+                  padding: '0.75rem',
+                  borderBottom: '1px solid #cbd5e1',
+                  backgroundColor: '#f1f5f9'
+                }}
+              >
+                <strong style={{ fontSize: '0.95rem' }}>🗂️ شجرة الأقسام والتصنيفات</strong>
+              </div>
+              <div style={{ flex: 1, overflowY: 'auto', padding: '0.5rem' }}>
+                <div
+                  onClick={() => setSelectedCategoryId('ALL')}
+                  style={treeItemStyle(selectedCategoryId === 'ALL')}
+                >
+                  📁 كافة الكتب والمراجع ({data.books.length})
+                </div>
+                {data.categories.map((cat) => {
+                  const count = data.books.filter((b) => b.categoryId === cat.id).length;
+                  return (
+                    <div
+                      key={cat.id}
+                      onClick={() => setSelectedCategoryId(cat.id)}
+                      style={treeItemStyle(selectedCategoryId === cat.id)}
+                    >
+                      📂 {cat.name} ({count})
+                    </div>
+                  );
+                })}
+
+                {data.bookmarks.length > 0 && (
+                  <div
+                    style={{
+                      marginTop: '1rem',
+                      borderTop: '1px solid #cbd5e1',
+                      paddingTop: '0.6rem'
+                    }}
+                  >
+                    <strong
+                      style={{
+                        fontSize: '0.85rem',
+                        color: '#b45309',
+                        display: 'block',
+                        marginBottom: '0.4rem'
+                      }}
+                    >
+                      🔖 العلامات المرجعية المحفوظة:
+                    </strong>
+                    {data.bookmarks.map((bm) => (
+                      <div
+                        key={bm.id}
+                        onClick={() => openBookInTab(bm.bookId, bm.pageIndex)}
+                        style={{
+                          fontSize: '0.8rem',
+                          padding: '0.35rem 0.5rem',
+                          backgroundColor: '#fffbeb',
+                          border: '1px solid #fde68a',
+                          borderRadius: '4px',
+                          marginBottom: '0.3rem',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {bm.bookTitle} — <strong>ص {bm.pageIndex + 1}</strong>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <form
+                onSubmit={handleAddCategory}
+                style={{
+                  padding: '0.6rem',
+                  borderTop: '1px solid #cbd5e1',
+                  display: 'flex',
+                  gap: '0.3rem'
+                }}
+              >
+                <input
+                  type="text"
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  placeholder="اسم قسم قانوني جديد..."
+                  style={{
+                    flex: 1,
+                    padding: '0.35rem 0.5rem',
+                    borderRadius: '4px',
+                    border: '1px solid #94a3b8',
+                    fontSize: '0.82rem'
+                  }}
+                />
+                <button
+                  type="submit"
+                  style={{
+                    padding: '0.35rem 0.6rem',
+                    backgroundColor: '#1e293b',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: '4px',
+                    cursor: 'pointer',
+                    fontSize: '0.82rem'
+                  }}
+                >
+                  + قسم
+                </button>
+              </form>
+            </>
+          ) : (
+            <>
+              <div
+                style={{
+                  padding: '0.75rem',
+                  borderBottom: '1px solid #cbd5e1',
+                  backgroundColor: '#f1f5f9'
+                }}
+              >
+                <strong style={{ fontSize: '0.92rem', display: 'block' }}>
+                  📑 فهرس موضوعات الكتاب
+                </strong>
+                <span style={{ fontSize: '0.78rem', color: '#475569' }}>{activeBook?.title}</span>
+              </div>
+              <div style={{ flex: 1, overflowY: 'auto', padding: '0.5rem' }}>
+                {activeBook?.chapters.map((ch) => (
+                  <div
+                    key={ch.id}
+                    onClick={() =>
+                      updateTabPage(activeTab.tabId, ch.pageIndex, activeBook.pages.length)
+                    }
+                    style={treeItemStyle(activeTab.currentPage === ch.pageIndex)}
+                  >
+                    📄 {ch.title}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </aside>
+
+        <main
+          style={{
+            backgroundColor: '#ffffff',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden'
+          }}
+        >
+          {activeTab.type === 'home' ? (
+            <div style={{ padding: '1rem', overflowY: 'auto', flex: 1 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '1rem',
+                  gap: '0.75rem'
+                }}
+              >
+                <h2 style={{ margin: 0, fontSize: '1.15rem' }}>
+                  قائمة الكتب والأحكام ({filteredBooks.length})
+                </h2>
+                <input
+                  type="search"
+                  value={bookFilterQuery}
+                  onChange={(e) => setBookFilterQuery(e.target.value)}
+                  placeholder="تصفية الكتب بالعنوان أو المؤلف..."
+                  style={{
+                    width: '280px',
+                    padding: '0.45rem 0.75rem',
+                    borderRadius: '6px',
+                    border: '1px solid #94a3b8'
+                  }}
+                />
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
+                  gap: '0.85rem'
+                }}
+              >
+                {filteredBooks.map((book) => {
+                  const catName =
+                    data.categories.find((c) => c.id === book.categoryId)?.name || 'عام';
+                  return (
+                    <div
+                      key={book.id}
+                      onClick={() => openBookInTab(book.id, 0)}
+                      style={{
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '8px',
+                        padding: '0.9rem',
+                        backgroundColor: '#f8fafc',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontSize: '0.75rem',
+                          color: '#2563eb',
+                          fontWeight: 'bold',
+                          marginBottom: '0.25rem'
+                        }}
+                      >
+                        {catName}
+                      </div>
+                      <div
+                        style={{
+                          fontWeight: 'bold',
+                          fontSize: '1rem',
+                          marginBottom: '0.35rem',
+                          color: '#0f172a'
+                        }}
+                      >
+                        📕 {book.title}
+                      </div>
+                      <div style={{ fontSize: '0.82rem', color: '#475569' }}>
+                        المؤلف/الجهة: {book.author} • عدد الصفحات: {book.pages.length}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : activeBook ? (
+            <>
+              <div
+                style={{
+                  backgroundColor: '#f1f5f9',
+                  padding: '0.45rem 0.85rem',
+                  borderBottom: '1px solid #cbd5e1',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <button
+                    onClick={() => updateTabPage(activeTab.tabId, 0, activeBook.pages.length)}
+                    disabled={activeTab.currentPage === 0}
+                    style={navBtnStyle}
+                    title="الصفحة الأولى"
+                  >
+                    ⏮️ الأولى
+                  </button>
+                  <button
+                    onClick={() =>
+                      updateTabPage(activeTab.tabId, activeTab.currentPage - 1, activeBook.pages.length)
+                    }
+                    disabled={activeTab.currentPage === 0}
+                    style={navBtnStyle}
+                  >
+                    ◀️ السابقة
+                  </button>
+
+                  <span style={{ padding: '0 0.6rem', fontSize: '0.88rem', fontWeight: 'bold' }}>
+                    صفحة {activeTab.currentPage + 1} من {activeBook.pages.length}
+                  </span>
+
+                  <button
+                    onClick={() =>
+                      updateTabPage(activeTab.tabId, activeTab.currentPage + 1, activeBook.pages.length)
+                    }
+                    disabled={activeTab.currentPage >= activeBook.pages.length - 1}
+                    style={navBtnStyle}
+                  >
+                    التالية ▶️
+                  </button>
+                  <button
+                    onClick={() =>
+                      updateTabPage(
+                        activeTab.tabId,
+                        activeBook.pages.length - 1,
+                        activeBook.pages.length
+                      )
+                    }
+                    disabled={activeTab.currentPage >= activeBook.pages.length - 1}
+                    style={navBtnStyle}
+                    title="الصفحة الأخيرة"
+                  >
+                    الأخيرة ⏭️
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <button
+                    onClick={() =>
+                      toggleBookmark(activeBook.id, activeBook.title, activeTab.currentPage)
+                    }
+                    style={{ ...navBtnStyle, backgroundColor: '#fef3c7', borderColor: '#f59e0b' }}
+                  >
+                    🔖 علامة مرجعية
+                  </button>
+                  <button
+                    onClick={() => setFontSize((f) => Math.max(14, f - 2))}
+                    style={navBtnStyle}
+                  >
+                    A-
+                  </button>
+                  <button
+                    onClick={() => setFontSize((f) => Math.min(30, f + 2))}
+                    style={navBtnStyle}
+                  >
+                    A+
+                  </button>
+                  <select
+                    value={themeMode}
+                    onChange={(e) => setThemeMode(e.target.value)}
+                    style={{
+                      padding: '0.3rem',
+                      borderRadius: '4px',
+                      border: '1px solid #94a3b8',
+                      fontSize: '0.82rem'
+                    }}
+                  >
+                    <option value="paper">خلفية ورقية (الشاملة)</option>
+                    <option value="white">خلفية بيضاء</option>
+                    <option value="dark">وضع ليلي</option>
+                  </select>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  flex: 1,
+                  overflowY: 'auto',
+                  padding: '2rem 2.5rem',
+                  backgroundColor: readerColors.bg,
+                  color: readerColors.text,
+                  fontSize: `${fontSize}px`,
+                  lineHeight: 1.95,
+                  whiteSpace: 'pre-wrap'
+                }}
+              >
+                <div style={{ maxWidth: '880px', margin: '0 auto' }}>
+                  {activeBook.pages[activeTab.currentPage]}
+                </div>
+              </div>
+            </>
+          ) : null}
+        </main>
+      </div>
+
+      {showGlobalSearch && (
+        <div style={modalOverlayStyle}>
+          <div
+            style={{
+              ...modalBoxStyle,
+              width: '820px',
+              maxHeight: '85vh',
+              display: 'flex',
+              flexDirection: 'column'
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                borderBottom: '1px solid #cbd5e1',
+                paddingBottom: '0.6rem',
+                marginBottom: '0.8rem'
+              }}
+            >
+              <h3 style={{ margin: 0 }}>🔍 محرك البحث الشامل في نصوص الكتب والأحكام</h3>
+              <button onClick={() => setShowGlobalSearch(false)} style={closeBtnStyle}>
+                إغلاق ×
+              </button>
+            </div>
+
+            <form
+              onSubmit={runGlobalSearch}
+              style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.85rem' }}
+            >
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="اكتب الكلمة أو العبارة القانونية للبحث في كافة الصفحات..."
+                autoFocus
+                style={{
+                  flex: 1,
+                  padding: '0.55rem 0.75rem',
+                  borderRadius: '6px',
+                  border: '1px solid #64748b',
+                  fontSize: '0.95rem'
+                }}
+              />
+              <select
+                value={searchScope}
+                onChange={(e) => setSearchScope(e.target.value)}
+                style={{ padding: '0.55rem', borderRadius: '6px', border: '1px solid #64748b' }}
+              >
+                <option value="ALL">بحث في جميع الكتب ({data.books.length})</option>
+                {data.books.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.title}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                style={{
+                  padding: '0.55rem 1.2rem',
+                  backgroundColor: '#2563eb',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  fontWeight: 'bold'
+                }}
+              >
+                بحث
+              </button>
+            </form>
+
+            <div
+              style={{
+                flex: 1,
+                overflowY: 'auto',
+                border: '1px solid #cbd5e1',
+                borderRadius: '6px'
+              }}
+            >
+              {searchResults.length === 0 ? (
+                <div style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>
+                  أدخل عبارة البحث واضغط "بحث" لعرض النتائج مرتبة بالكتاب ورقم الصفحة.
+                </div>
+              ) : (
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
+                  <thead>
+                    <tr
+                      style={{
+                        backgroundColor: '#f1f5f9',
+                        borderBottom: '1px solid #cbd5e1',
+                        textAlign: 'right'
+                      }}
+                    >
+                      <th style={{ padding: '0.5rem' }}>النتيجة والمقتطف</th>
+                      <th style={{ padding: '0.5rem', width: '210px' }}>الكتاب / المرجع</th>
+                      <th style={{ padding: '0.5rem', width: '70px' }}>الصفحة</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {searchResults.map((res) => (
+                      <tr
+                        key={res.id}
+                        onClick={() => {
+                          openBookInTab(res.bookId, res.pageIndex);
+                          setShowGlobalSearch(false);
+                        }}
+                        style={{ borderBottom: '1px solid #e2e8f0', cursor: 'pointer' }}
+                      >
+                        <td style={{ padding: '0.55rem', color: '#1e293b' }}>{res.snippet}</td>
+                        <td style={{ padding: '0.55rem', fontWeight: 'bold', color: '#2563eb' }}>
+                          {res.bookTitle}
+                        </td>
+                        <td style={{ padding: '0.55rem', textAlign: 'center' }}>{res.pageNumber}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showAddBookModal && (
+        <div style={modalOverlayStyle}>
+          <div style={{ ...modalBoxStyle, width: '650px' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                borderBottom: '1px solid #cbd5e1',
+                paddingBottom: '0.6rem',
+                marginBottom: '0.8rem'
+              }}
+            >
+              <h3 style={{ margin: 0 }}>📥 استيراد كتاب أو حكم (Word / PDF / نص)</h3>
+              <button onClick={() => setShowAddBookModal(false)} style={closeBtnStyle}>
+                إغلاق ×
+              </button>
+            </div>
+
+            <div
+              style={{
+                marginBottom: '0.8rem',
+                padding: '0.7rem',
+                backgroundColor: '#f0fdf4',
+                border: '1px dashed #16a34a',
+                borderRadius: '6px'
+              }}
+            >
+              <input
+                ref={docFileInputRef}
+                type="file"
+                accept=".docx,.pdf,.txt"
+                onChange={handleDocumentImport}
+                style={{ display: 'none' }}
+              />
+              <button
+                type="button"
+                onClick={() => docFileInputRef.current?.click()}
+                disabled={isImportingFile}
+                style={{
+                  padding: '0.45rem 0.9rem',
+                  backgroundColor: '#16a34a',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  fontWeight: 'bold'
+                }}
+              >
+                {isImportingFile
+                  ? importProgressText || 'جاري استخراج النص...'
+                  : '📄 اختر ملف Word (.docx) أو PDF (نصي أو مصور) أو TXT'}
+              </button>
+              <span style={{ fontSize: '0.8rem', color: '#166534', marginRight: '0.6rem' }}>
+                يستخرج النصوص مباشرة أو يشغّل OCR العربي للصفحات المصورة تلقائياً
+              </span>
+            </div>
+
+            <form onSubmit={handleCreateBook} style={{ display: 'grid', gap: '0.6rem' }}>
+              <input
+                type="text"
+                required
+                value={newBookTitle}
+                onChange={(e) => setNewBookTitle(e.target.value)}
+                placeholder="عنوان الكتاب أو مجموعة الأحكام"
+                style={{ padding: '0.5rem', borderRadius: '6px', border: '1px solid #94a3b8' }}
+              />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                <input
+                  type="text"
+                  value={newBookAuthor}
+                  onChange={(e) => setNewBookAuthor(e.target.value)}
+                  placeholder="اسم المؤلف أو المحكمة"
+                  style={{ padding: '0.5rem', borderRadius: '6px', border: '1px solid #94a3b8' }}
+                />
+                <select
+                  value={newBookCategory}
+                  onChange={(e) => setNewBookCategory(e.target.value)}
+                  style={{ padding: '0.5rem', borderRadius: '6px', border: '1px solid #94a3b8' }}
+                >
+                  {data.categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <textarea
+                rows={8}
+                required
+                value={newBookRawText}
+                onChange={(e) => setNewBookRawText(e.target.value)}
+                placeholder="محتوى الكتاب أو الحكم (يُملأ تلقائياً عند اختيار ملف Word أو PDF، أو يمكنك اللصق هنا مباشرة)..."
+                style={{
+                  padding: '0.5rem',
+                  borderRadius: '6px',
+                  border: '1px solid #94a3b8',
+                  resize: 'vertical'
+                }}
+              />
+              <button
+                type="submit"
+                style={{
+                  padding: '0.6rem',
+                  backgroundColor: '#1e293b',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  fontWeight: 'bold'
+                }}
+              >
+                حفظ وفهرسة الكتاب في المكتبة
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showCardModal && activeBook && (
+        <div style={modalOverlayStyle}>
+          <div style={{ ...modalBoxStyle, width: '480px' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                borderBottom: '1px solid #cbd5e1',
+                paddingBottom: '0.5rem',
+                marginBottom: '0.8rem'
+              }}
+            >
+              <h3 style={{ margin: 0 }}>🪪 بطاقة الكتاب</h3>
+              <button onClick={() => setShowCardModal(false)} style={closeBtnStyle}>
+                إغلاق ×
+              </button>
+            </div>
+            <div style={{ lineHeight: 2, fontSize: '0.95rem' }}>
+              <div>
+                <strong>عنوان الكتاب:</strong> {activeBook.title}
+              </div>
+              <div>
+                <strong>المؤلف / الجهة:</strong> {activeBook.author}
+              </div>
+              <div>
+                <strong>الناشر:</strong> {activeBook.publisher}
+              </div>
+              <div>
+                <strong>سنة الإصدار:</strong> {activeBook.year}
+              </div>
+              <div>
+                <strong>عدد الصفحات:</strong> {activeBook.pages.length} صفحة
+              </div>
+              <div>
+                <strong>عدد عناوين الفهرس:</strong> {activeBook.chapters.length} عنوان
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function toolbarBtnStyle(bg) {
+  return {
+    backgroundColor: bg,
+    color: '#ffffff',
+    border: '1px solid rgba(255,255,255,0.2)',
+    padding: '0.4rem 0.7rem',
+    borderRadius: '6px',
+    cursor: 'pointer',
+    fontSize: '0.82rem',
+    fontWeight: 'bold'
+  };
+}
+
+function treeItemStyle(active) {
+  return {
+    padding: '0.45rem 0.6rem',
+    borderRadius: '5px',
+    marginBottom: '0.25rem',
+    cursor: 'pointer',
+    fontSize: '0.85rem',
+    backgroundColor: active ? '#1e293b' : 'transparent',
+    color: active ? '#ffffff' : '#0f172a',
+    fontWeight: active ? 'bold' : 'normal'
+  };
+}
+
+const navBtnStyle = {
+  padding: '0.3rem 0.6rem',
+  backgroundColor: '#ffffff',
+  border: '1px solid #94a3b8',
+  borderRadius: '4px',
+  cursor: 'pointer',
+  fontSize: '0.82rem'
+};
+
+const modalOverlayStyle = {
+  position: 'fixed',
+  inset: 0,
+  backgroundColor: 'rgba(15, 23, 42, 0.65)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  zIndex: 1000,
+  padding: '1rem'
+};
+
+const modalBoxStyle = {
+  backgroundColor: '#ffffff',
+  borderRadius: '10px',
+  padding: '1.1rem',
+  boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)'
+};
+
+const closeBtnStyle = {
+  backgroundColor: '#fee2e2',
+  color: '#b91c1c',
+  border: '1px solid #fca5a5',
+  borderRadius: '5px',
+  padding: '0.25rem 0.6rem',
+  cursor: 'pointer',
+  fontWeight: 'bold'
+};
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <ShamelaLegalApp />
+  </React.StrictMode>
+);
