@@ -70,6 +70,7 @@ function LegalLibraryApp() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
   const fileInputRef = useRef(null);
+  const backupInputRef = useRef(null);
 
   useEffect(() => {
     try {
@@ -176,6 +177,44 @@ function LegalLibraryApp() {
     setStatusMessage(`تم إرفاق ${records.length} ملف ضمن فرع ${activeBranch.name}.`);
   }
 
+  function handleExportBackup() {
+    const blob = new Blob([JSON.stringify(library, null, 2)], {
+      type: 'application/json;charset=utf-8'
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `legal-library-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setStatusMessage('تم تصدير نسخة احتياطية JSON بنجاح.');
+  }
+
+  function handleImportBackup(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || '{}'));
+        if (!Array.isArray(parsed.branches) || parsed.branches.length === 0) {
+          setStatusMessage('ملف النسخة الاحتياطية غير صالح أو فارغ.');
+          return;
+        }
+        setLibrary(parsed);
+        setSelectedBranchId(parsed.branches[0].id);
+        setStatusMessage('تم استيراد النسخة الاحتياطية JSON وتحديث المكتبة.');
+      } catch {
+        setStatusMessage('تعذر قراءة ملف JSON المحدد.');
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+    e.target.value = '';
+  }
+
   return (
     <div
       dir="rtl"
@@ -202,26 +241,72 @@ function LegalLibraryApp() {
             gap: '0.75rem'
           }}
         >
-          <div>
-            <h1 style={{ margin: 0, fontSize: '1.5rem' }}>المكتبة القانونية</h1>
-            <p style={{ margin: '0.25rem 0 0', color: '#475569', fontSize: '0.92rem' }}>
-              تنظيم الفروع القانونية وأحكام النقض والمراجع المحلية
-            </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+            <img
+              src="./logo.png"
+              alt="شعار المكتبة القانونية"
+              style={{ width: '48px', height: '48px', objectFit: 'contain', borderRadius: '8px' }}
+            />
+            <div>
+              <h1 style={{ margin: 0, fontSize: '1.5rem' }}>المكتبة القانونية</h1>
+              <p style={{ margin: '0.25rem 0 0', color: '#475569', fontSize: '0.92rem' }}>
+                تنظيم الفروع القانونية وأحكام النقض والمراجع المحلية
+              </p>
+            </div>
           </div>
 
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ابحث في الأحكام والمراجع..."
-            style={{
-              minWidth: '260px',
-              padding: '0.55rem 0.75rem',
-              borderRadius: '8px',
-              border: '1px solid #94a3b8',
-              fontSize: '0.95rem'
-            }}
-          />
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem' }}>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ابحث في الأحكام والمراجع..."
+              style={{
+                minWidth: '240px',
+                padding: '0.55rem 0.75rem',
+                borderRadius: '8px',
+                border: '1px solid #94a3b8',
+                fontSize: '0.95rem'
+              }}
+            />
+            <button
+              type="button"
+              onClick={handleExportBackup}
+              style={{
+                padding: '0.52rem 0.8rem',
+                borderRadius: '8px',
+                border: '1px solid #1e293b',
+                backgroundColor: '#ffffff',
+                color: '#0f172a',
+                cursor: 'pointer',
+                fontSize: '0.88rem'
+              }}
+            >
+              تصدير JSON
+            </button>
+            <input
+              ref={backupInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleImportBackup}
+              style={{ display: 'none' }}
+            />
+            <button
+              type="button"
+              onClick={() => backupInputRef.current?.click()}
+              style={{
+                padding: '0.52rem 0.8rem',
+                borderRadius: '8px',
+                border: '1px solid #1e293b',
+                backgroundColor: '#f1f5f9',
+                color: '#0f172a',
+                cursor: 'pointer',
+                fontSize: '0.88rem'
+              }}
+            >
+              استيراد JSON
+            </button>
+          </div>
         </header>
 
         {statusMessage && (
